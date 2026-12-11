@@ -405,6 +405,9 @@ export const ur: Record<string, string> = {
   'Notification sent': 'اطلاع بھیج دی گئی',
   'Marked safe': 'محفوظ قرار دیا گیا',
   'Document approved': 'دستاویز منظور',
+  'Uploading…': 'اپ لوڈ ہو رہی ہے…',
+  Replace: 'تبدیل کریں',
+  'Use a JPEG, PNG, WebP or PDF file up to 10 MB.': 'JPEG، PNG، WebP یا PDF فائل استعمال کریں، زیادہ سے زیادہ 10 MB۔',
   'How RydeE is growing. Last 30 days.': 'رائیڈی کیسے بڑھ رہی ہے۔ پچھلے 30 دن۔',
   '{n} min': '{n} منٹ',
   '{n} s': '{n} سیکنڈ',
@@ -584,19 +587,19 @@ export const ur: Record<string, string> = {
   'Block {n}?': '{n} کو بلاک کریں؟',
   'They go offline and cannot get rides until unblocked.':
     'وہ آف لائن ہو جاتے ہیں اور اَن بلاک ہونے تک رائیڈ نہیں لے سکتے۔',
-  'Rider asked to upload again': 'رائیڈر سے دوبارہ اپ لوڈ کرنے کو کہا گیا',
+  'Document rejected. Upload a new copy.': 'دستاویز مسترد۔ نئی کاپی اپ لوڈ کریں۔',
   'Reject this document?': 'یہ دستاویز مسترد کریں؟',
-  'The rider sees the reason in the Pilot app and uploads it again.':
-    'رائیڈر پائلٹ ایپ میں وجہ دیکھ کر دوبارہ اپ لوڈ کرتا ہے۔',
+  'The reason shows on the document. Upload a new copy when you have one.':
+    'وجہ دستاویز پر نظر آتی ہے۔ نئی کاپی ملنے پر اسے اپ لوڈ کریں۔',
   "Message sent to the rider's app": 'پیغام رائیڈر کی ایپ پر بھیج دیا گیا',
   'Message {n}': '{n} کو پیغام بھیجیں',
   "Shows in the rider's app as a notification.": 'رائیڈر کی ایپ میں نوٹیفکیشن کے طور پر نظر آتا ہے۔',
-  '{n} added. They can finish sign-up in the Pilot app.': '{n} شامل ہو گئے۔ وہ پائلٹ ایپ میں سائن اپ مکمل کر سکتے ہیں۔',
+  '{n} added. Upload their documents next.': '{n} شامل ہو گئے۔ اب ان کی دستاویزات اپ لوڈ کریں۔',
   'Enter a name and a phone number like 03001234567.': 'نام اور فون نمبر درج کریں، جیسے 03001234567۔',
   'Enter a 6-digit PIN.': '6 ہندسوں کا پن درج کریں۔',
   'Add a rider': 'رائیڈر شامل کریں',
-  'They get an SMS link to finish sign-up and upload documents in the Pilot app.':
-    'انہیں پائلٹ ایپ میں سائن اپ مکمل کرنے اور دستاویزات اپ لوڈ کرنے کا ایس ایم ایس لنک ملتا ہے۔',
+  'Upload their documents on the rider page, then approve them with a PIN.':
+    'رائیڈر کے صفحے پر ان کی دستاویزات اپ لوڈ کریں، پھر پن کے ساتھ منظور کریں۔',
   Gender: 'جنس',
   Male: 'مرد',
   Female: 'خاتون',

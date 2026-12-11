@@ -244,7 +244,7 @@ export function DocRejectModal({
   const reject = useMutation({
     mutationFn: () => ridersApi.rejectDocument(riderId, type, why),
     onSuccess: () => {
-      toast(t('Rider asked to upload again'), 'send');
+      toast(t('Document rejected. Upload a new copy.'), 'send');
       onClose();
     },
     onError: (e) => toast(errMsg(e), 'alert'),
@@ -253,7 +253,7 @@ export function DocRejectModal({
   return (
     <Modal
       title={t('Reject this document?')}
-      sub={t('The rider sees the reason in the Pilot app and uploads it again.')}
+      sub={t('The reason shows on the document. Upload a new copy when you have one.')}
       onClose={onClose}
       actions={
         <>
@@ -338,7 +338,7 @@ export function AddRiderModal({ onClose }: { onClose: () => void }) {
         license: license.trim() || undefined,
       }),
     onSuccess: async (res) => {
-      toast(t('{n} added. They can finish sign-up in the Pilot app.', { n: name.trim() }));
+      toast(t('{n} added. Upload their documents next.', { n: name.trim() }));
       onClose();
       navigate(paths.rider(res.userId));
     },
@@ -356,7 +356,7 @@ export function AddRiderModal({ onClose }: { onClose: () => void }) {
   return (
     <Modal
       title={t('Add a rider')}
-      sub={t('They get an SMS link to finish sign-up and upload documents in the Pilot app.')}
+      sub={t('Upload their documents on the rider page, then approve them with a PIN.')}
       onClose={onClose}
       actions={
         <>

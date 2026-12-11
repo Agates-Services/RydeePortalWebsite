@@ -498,6 +498,16 @@ const ADMIN_DOCS: [string, DocumentType][] = [
 const ADMIN_DOC_STATUS = { approved: 'verified', pending: 'pending', rejected: 'rejected' } as const;
 const RIDER_BLOCK_CODES = ['repeated_cancellations', 'safety_report', 'expired_licence', 'payment_problem', 'other'];
 const DOC_REJECT_CODES = ['blurry', 'expired', 'name_mismatch', 'other'];
+const DOC_FILE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
+const DOC_MAX_BYTES = 10 * 1024 * 1024;
+// Stand-in for the S3 staging bucket: upload-url hands out /admin/mock-uploads/<id>, the browser PUTs there.
+const staged = new WeakMap<MockDb, Map<string, Blob>>();
+const stagedOf = (db: MockDb) => staged.get(db) ?? staged.set(db, new Map()).get(db)!;
+const docTypeOf = (doc: string) => {
+  const type = ADMIN_DOCS.find(([k]) => k === doc)?.[1];
+  if (!type) throw new HttpError(400, 'VALIDATION_ERROR', 'Unknown document');
+  return type;
+};
 
 const docUrl = (d: MockDoc, name: string) =>
   `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
@@ -622,8 +632,7 @@ function adminSetPin(ctx: Ctx, id: string) {
 }
 
 function pendingDoc(ctx: Ctx, r: MockRider, doc: string) {
-  const type = ADMIN_DOCS.find(([k]) => k === doc)?.[1];
-  if (!type) throw new HttpError(400, 'VALIDATION_ERROR', 'Unknown document');
+  const type = docTypeOf(doc);
   const d = ctx.db.docs.find((x) => x.riderId === r.userId && x.type === type);
   if (d?.status !== 'pending') throw new HttpError(409, 'INVALID_STATE', 'Document is not pending');
   return d;
@@ -739,6 +748,65 @@ const adminRiderRoutes: [string, string, Handler][] = [
         throw new HttpError(400, 'VALIDATION_ERROR', 'Invalid reasonCode');
       const d = pendingDoc(ctx, r, doc);
       Object.assign(d, { status: 'rejected', reason: note ? `${reasonCode}: ${note}` : reasonCode });
+      return adminRiderDocs(ctx, r).find((x) => x.doc === doc);
+    },
+  ],
+  [
+    'POST',
+    '/admin/riders/:id/documents/:doc/upload-url',
+    (ctx, [id = '', doc = '']) => {
+      inArea(ctx, 'riders');
+      riderById(ctx, id);
+      docTypeOf(doc);
+      const { contentType, sizeBytes } = body<{ contentType?: string; sizeBytes?: number }>(ctx);
+      const bad = !DOC_FILE_TYPES.includes(String(contentType ?? '').toLowerCase());
+      if (bad || (sizeBytes != null && !(Number.isInteger(sizeBytes) && sizeBytes > 0 && sizeBytes <= DOC_MAX_BYTES)))
+        throw new HttpError(400, 'VALIDATION_ERROR', 'File must be JPEG, PNG, WebP or PDF and at most 10 MB');
+      const upload = crypto.randomUUID();
+      return {
+        url: `/admin/mock-uploads/${upload}`,
+        method: 'PUT',
+        headers: { 'Content-Type': contentType },
+        expiresAt: new Date(Date.now() + 15 * 60_000).toISOString(),
+        key: `staging/${id}/${doc}/${upload}`,
+        maxBytes: DOC_MAX_BYTES,
+      };
+    },
+  ],
+  [
+    'PUT',
+    '/admin/mock-uploads/:upload',
+    (ctx, [upload = '']) => {
+      const blob = ctx.body instanceof Blob ? ctx.body : new Blob([String(ctx.body ?? '')]);
+      stagedOf(ctx.db).set(upload, blob);
+    },
+  ],
+  [
+    'POST',
+    '/admin/riders/:id/documents/:doc/confirm',
+    (ctx, [id = '', doc = '']) => {
+      inArea(ctx, 'riders');
+      const r = riderById(ctx, id);
+      const type = docTypeOf(doc);
+      const key = String(body<{ key?: string }>(ctx).key ?? '');
+      const prefix = `staging/${id}/${doc}/`;
+      const upload = key.slice(prefix.length);
+      if (!key.startsWith(prefix)) throw new HttpError(400, 'VALIDATION_ERROR', 'Invalid upload key');
+      const blob = stagedOf(ctx.db).get(upload);
+      if (!blob) throw new HttpError(400, 'VALIDATION_ERROR', 'File has not been uploaded');
+      stagedOf(ctx.db).delete(upload);
+      const file = {
+        status: 'pending' as const,
+        reason: null,
+        contentType: blob.type || 'application/octet-stream',
+        sizeBytes: blob.size,
+        uploadedAt: new Date().toISOString(),
+        uploadedBy: 'staff',
+        blob,
+      };
+      const d = ctx.db.docs.find((x) => x.riderId === r.userId && x.type === type);
+      if (d) Object.assign(d, file);
+      else ctx.db.docs.push({ riderId: r.userId, docId: upload, type, name: null, ...file });
       return adminRiderDocs(ctx, r).find((x) => x.doc === doc);
     },
   ],

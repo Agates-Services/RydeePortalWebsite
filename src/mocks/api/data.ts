@@ -16,7 +16,8 @@ import type {
 } from '@/api/types';
 import { AREAS, type AreaId } from '@/auth/permissions';
 
-let seed = 4242;
+const SEED = 4242;
+let seed = SEED;
 const rnd = () => {
   seed = (seed * 1664525 + 1013904223) % 4294967296;
   return seed / 4294967296;
@@ -138,6 +139,8 @@ const km = (a: { lat: number; lng: number }, b: { lat: number; lng: number }) =>
   Math.max(1, +(Math.hypot(a.lat - b.lat, (a.lng - b.lng) * 0.85) * 111).toFixed(1));
 
 function build() {
+  // Every mock DB starts from the same seed, so its data does not depend on how many were built before.
+  seed = SEED;
   // Mirrors the built-in roles rydee-backend seeds (admin-auth logic.js).
   const roles: MockRole[] = [
     {

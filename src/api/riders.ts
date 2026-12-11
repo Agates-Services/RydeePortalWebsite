@@ -1,7 +1,7 @@
 import { queryOptions } from '@tanstack/react-query';
-import type { AdminReview, AdminRider, AdminRiderDoc, AdminRiderSummary } from './admin-types';
+import type { AdminDocUpload, AdminReview, AdminRider, AdminRiderDoc, AdminRiderSummary } from './admin-types';
 import { docKeyOf, toFeedback, toRider, toRiderDocs } from './adapters';
-import { adminListAll, adminPage, adminRequest } from './client';
+import { adminListAll, adminPage, adminRequest, ApiError } from './client';
 import type { ActivationStatus, DocumentType, Gender, PublicRider } from './types';
 
 export interface CreateRiderBody {
@@ -26,6 +26,9 @@ export interface PatchRiderBody {
   license?: string;
   her?: boolean;
 }
+
+export const DOC_FILE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
+export const DOC_MAX_BYTES = 10 * 1024 * 1024;
 
 export const BLOCK_CODES: Record<string, string> = {
   'Repeated cancellations': 'repeated_cancellations',
@@ -110,6 +113,18 @@ export const ridersApi = {
       method: 'POST',
       body: { reasonCode, ...(reasonCode === 'other' && reason !== 'Other' && { note: reason }) },
     });
+  },
+  // Riders cannot upload yet, so staff upload for them; the staff check counts as the review.
+  uploadDocument: async (id: string, type: DocumentType, file: File) => {
+    const doc = `${rider(id)}/documents/${docKeyOf(type)}`;
+    const slot = await adminRequest<AdminDocUpload>(`${doc}/upload-url`, {
+      method: 'POST',
+      body: { contentType: file.type, sizeBytes: file.size },
+    });
+    const put = await fetch(slot.url, { method: slot.method, headers: slot.headers, body: file });
+    if (!put.ok) throw new ApiError(put.status, 'UPLOAD_FAILED', 'Upload failed. Try again.');
+    await adminRequest<AdminRiderDoc>(`${doc}/confirm`, { method: 'POST', body: { key: slot.key } });
+    return adminRequest<AdminRiderDoc>(`${doc}/approve`, { method: 'POST' });
   },
 };
 

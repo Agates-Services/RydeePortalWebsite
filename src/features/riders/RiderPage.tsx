@@ -1,7 +1,15 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
-import { riderDocumentsQuery, riderFeedbackQuery, riderQuery, ridersApi, ridersKeys } from '@/api/riders';
+import {
+  DOC_FILE_TYPES,
+  DOC_MAX_BYTES,
+  riderDocumentsQuery,
+  riderFeedbackQuery,
+  riderQuery,
+  ridersApi,
+  ridersKeys,
+} from '@/api/riders';
 import { ridesQuery } from '@/api/rides';
 import type { DocumentType, PublicRider, Ride } from '@/api/types';
 import { PageLoading, QueryError } from '@/app/Fallbacks';
@@ -35,6 +43,23 @@ function Documents({ rider }: { rider: PublicRider }) {
     onError: (e) => toast(errMsg(e), 'alert'),
     onSettled: () => qc.invalidateQueries({ queryKey: ridersKeys.all }),
   });
+  const upload = useMutation({
+    mutationFn: ({ type, file }: { type: DocumentType; file: File }) =>
+      ridersApi.uploadDocument(rider.userId, type, file),
+    onSuccess: () => toast(t('Document uploaded')),
+    onError: (e) => toast(errMsg(e), 'alert'),
+    onSettled: () => qc.invalidateQueries({ queryKey: ridersKeys.all }),
+  });
+  const pickFile = (type: DocumentType, input: HTMLInputElement) => {
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    if (!DOC_FILE_TYPES.includes(file.type) || file.size > DOC_MAX_BYTES) {
+      toast(t('Use a JPEG, PNG, WebP or PDF file up to 10 MB.'), 'alert');
+      return;
+    }
+    upload.mutate({ type, file });
+  };
 
   if (q.isPending) return <PageLoading />;
   if (q.isError) return <QueryError error={q.error} onRetry={() => void q.refetch()} />;
@@ -44,6 +69,8 @@ function Documents({ rider }: { rider: PublicRider }) {
       <div className="docs">
         {REQUIRED_DOCS.map((type) => {
           const doc = q.data.find((d) => d.type === type);
+          const uploading = upload.isPending && upload.variables.type === type;
+          const replace = doc && doc.status !== 'rejected';
           return (
             <div className="doc" key={type}>
               <div className="img">
@@ -54,6 +81,21 @@ function Documents({ rider }: { rider: PublicRider }) {
               <div className="between" style={{ marginTop: 6 }}>
                 <StatusBadge status={doc?.status ?? 'missing'} />
                 <span className="row" style={{ gap: 4 }}>
+                  <label
+                    className={`btn btn-sm btn-soft${upload.isPending ? ' disabled' : ''}`}
+                    aria-label={t(uploading ? 'Uploading…' : replace ? 'Replace' : 'Upload')}
+                    title={t(replace ? 'Replace' : 'Upload')}
+                  >
+                    <Icon name={replace ? 'refresh' : 'plus'} />
+                    {!replace && <span>{t(uploading ? 'Uploading…' : 'Upload')}</span>}
+                    <input
+                      type="file"
+                      hidden
+                      accept={DOC_FILE_TYPES.join(',')}
+                      disabled={upload.isPending}
+                      onChange={(e) => pickFile(type, e.currentTarget)}
+                    />
+                  </label>
                   {doc?.status === 'pending' && (
                     <>
                       <button

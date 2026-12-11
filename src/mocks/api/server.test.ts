@@ -21,7 +21,7 @@ const setup = () => {
   const staff = () => signIn('03007654321', 'admin1234');
   const auditLog = async (token: string) =>
     (await call<{ data: AdminAuditItem[] }>('GET', '/admin/audit', { token })).data.data.map(toAudit);
-  return { call, staff, signIn, auditLog };
+  return { server, call, staff, signIn, auditLog };
 };
 
 describe('mock API', () => {
@@ -178,6 +178,54 @@ describe('mock /admin riders', () => {
     const pending = await call<{ data: R[] }>('GET', '/admin/riders?status=pending&limit=100', { token });
     expect(pending.data.data.every((r) => r.status === 'pending')).toBe(true);
     expect((await call('GET', '/admin/riders?status=gone', { token })).status).toBe(400);
+  });
+
+  it('lets staff upload a missing document through an upload link, then confirm it', async () => {
+    const { server, call, staff, auditLog } = setup();
+    const token = await staff();
+    const pending = (await call<{ data: R[] }>('GET', '/admin/riders?status=pending&limit=100', { token })).data.data;
+    const docsOf = async (id: string) =>
+      (await call<One<Doc[]>>('GET', `/admin/riders/${id}/documents`, { token })).data.data;
+    const lists = await Promise.all(pending.map((r) => docsOf(r.id)));
+    const i = lists.findIndex((d) => d.some((x) => x.status === 'missing'));
+    const rider = pending[i]!;
+    const doc = lists[i]!.find((x) => x.status === 'missing')!.doc;
+    const base = `/admin/riders/${rider.id}/documents/${doc}`;
+
+    const bad = await call<{ error: { code: string } }>('POST', `${base}/upload-url`, {
+      token,
+      body: { contentType: 'image/gif', sizeBytes: 10 },
+    });
+    expect(bad.data.error.code).toBe('VALIDATION_ERROR');
+    const big = await call('POST', `${base}/upload-url`, {
+      token,
+      body: { contentType: 'image/png', sizeBytes: 11 * 1024 * 1024 },
+    });
+    expect(big.status).toBe(400);
+
+    type Slot = { url: string; method: string; headers: Record<string, string>; key: string };
+    const slot = (
+      await call<One<Slot>>('POST', `${base}/upload-url`, {
+        token,
+        body: { contentType: 'image/png', sizeBytes: 3 },
+      })
+    ).data.data;
+    expect(slot.method).toBe('PUT');
+    expect((await call('POST', `${base}/confirm`, { token, body: { key: slot.key } })).status).toBe(400);
+
+    const put = await server(new URL(`http://x${slot.url}`), {
+      method: 'PUT',
+      headers: slot.headers,
+      body: new Blob(['png'], { type: 'image/png' }),
+    });
+    expect(put.ok).toBe(true);
+    const done = await call<One<Doc>>('POST', `${base}/confirm`, { token, body: { key: slot.key } });
+    expect(done.data.data).toMatchObject({ doc, status: 'pending' });
+    const ok = await call<One<Doc>>('POST', `${base}/approve`, { token });
+    expect(ok.data.data.status).toBe('verified');
+    expect((await auditLog(token)).map((a) => a.action)).toEqual(
+      expect.arrayContaining(['rider.doc.upload', 'rider.doc.approve']),
+    );
   });
 
   it('approves a pending rider only once every document is verified, with a strong PIN', async () => {

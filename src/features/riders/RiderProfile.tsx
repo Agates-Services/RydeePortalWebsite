@@ -108,7 +108,7 @@ function ProfileForm({ rider, initial }: { rider: PublicRider; initial: Values }
         {input('dob', 'Date of birth', { type: 'date' })}
         {input('cnic', 'CNIC', { placeholder: '35202-1234567-1', inputMode: 'numeric' })}
         {input('license', 'Driving licence number')}
-        {input('vehicle', 'Vehicle', { placeholder: 'Honda CD 70' })}
+        {input('vehicle', 'Vehicle')}
         {input('plate', 'Number plate', { placeholder: 'LE21-1234' })}
         {input('address', 'Address')}
       </div>

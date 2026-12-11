@@ -99,6 +99,15 @@ export interface AdminRiderSummary {
 
 export type AdminDocKey = 'cnic' | 'license' | 'vehicle' | 'photo' | 'utility';
 
+export interface AdminDocUpload {
+  url: string;
+  method: 'PUT';
+  headers: Record<string, string>;
+  expiresAt: string;
+  key: string;
+  maxBytes: number;
+}
+
 export interface AdminRiderDoc {
   doc: AdminDocKey;
   status: 'pending' | 'verified' | 'rejected' | 'missing';
