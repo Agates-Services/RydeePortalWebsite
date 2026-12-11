@@ -8,7 +8,7 @@ on:
 
 jobs:
   ci:
-    name: lint · typecheck · strict · test · build
+    name: format · typecheck · lint · test · build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -22,37 +22,31 @@ jobs:
       - name: Install
         run: npm ci
 
-      - name: Lint
-        run: npm run lint
+      - name: Format
+        run: npm run format:check
 
       - name: Typecheck
         run: npm run typecheck
 
-      - name: Typecheck (strict)
-        run: npm run typecheck:strict
+      - name: Lint
+        run: npm run lint
 
       - name: Test
         run: npm test
 
-      # Sanity build in production mode: proves the default build stays
-      # MSW-free (mocks tree-shaken out). Deploy jobs rebuild per env.
-      - name: Production build (MSW-purity gate)
+      - name: Production build (mock-purity gate)
         env:
-          VITE_ENABLE_MSW: "false"
-          VITE_API_BASE_URL: "https://ywiqvogdf4.execute-api.ap-south-1.amazonaws.com/prod"
+          VITE_MOCK_API: 'false'
+          VITE_ENABLE_MOCKS: 'false'
         run: |
           npm run build
-          if grep -l msw dist/assets/*.js; then
-            echo "::error::MSW leaked into a production bundle chunk"
+          if grep -l installMockApi dist/assets/*.js; then
+            echo "::error::The in-browser mock API leaked into a production bundle"
             exit 1
           fi
-          echo "MSW purity OK — no mocks in dist/assets/*.js"
 
-  # ── Deploy ────────────────────────────────────────────────────────────
-  # One deploy job, gated on CI + branch push only. Each branch has its own
-  # readable env block below. To point qa or dev at a REAL backend later:
-  # flip VITE_ENABLE_MSW to "false" and set VITE_API_BASE_URL for that
-  # branch's step (see local-docs/adr/0012-ci-cd-hostinger.md).
+  # main deploys only once the API_BASE_URL_MAIN repo variable points at the
+  # rydee-backend stage that serves /admin; until then the job fails loudly.
   deploy:
     name: Build & FTP deploy
     needs: ci
@@ -70,35 +64,30 @@ jobs:
       - name: Install
         run: npm ci
 
-      # ── main → production (real API, mocks OFF) ──────────────────────
       - name: Build production
         if: github.ref == 'refs/heads/main'
         env:
-          VITE_ENABLE_MSW: "false"
-          VITE_API_BASE_URL: "https://ywiqvogdf4.execute-api.ap-south-1.amazonaws.com/prod"
+          VITE_MOCK_API: 'false'
+          VITE_ENABLE_MOCKS: 'false'
+          VITE_API_BASE_URL: ${{ vars.API_BASE_URL_MAIN }}
         run: |
+          if [ -z "$VITE_API_BASE_URL" ]; then
+            echo "::error::Repo variable API_BASE_URL_MAIN is unset"
+            exit 1
+          fi
           npm run build
-          # Real-API builds must not ship the mock service worker.
-          rm -f dist/mockServiceWorker.js
 
-      # ── qa → QA (mocks ON) ───────────────────────────────────────────
+      # Settings in .env.qa (QA) and .env.mock (dev).
       - name: Build QA
         if: github.ref == 'refs/heads/qa'
-        env:
-          VITE_ENABLE_MSW: "true"
-          VITE_API_BASE_URL: ""
-        run: npm run build:qa
+        run: npm run build -- --mode qa
 
-      # ── dev → dev (mocks ON — same build as QA, separate target) ─────
       - name: Build dev
         if: github.ref == 'refs/heads/dev'
-        env:
-          VITE_ENABLE_MSW: "true"
-          VITE_API_BASE_URL: ""
-        run: npm run build:qa
+        run: npm run build -- --mode mock
 
       # Subdomain docroots differ by how Hostinger created them; the owner
-      # sets each once as a repo variable (see ADR-0012). Trailing slash matters.
+      # sets each once as a repo variable. Trailing slash matters.
       - name: Resolve server directory
         id: target
         run: |

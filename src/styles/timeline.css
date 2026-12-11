@@ -1,0 +1,55 @@
+/* ---------- ride timeline ---------- */
+.tl {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  position: relative;
+}
+.tl li {
+  position: relative;
+  padding-inline-start: 28px;
+  padding-bottom: 16px;
+  font-size: 13.5px;
+}
+.tl li::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: 7px;
+  top: 18px;
+  bottom: -2px;
+  width: 2px;
+  background: var(--line);
+}
+.tl li:last-child::before {
+  display: none;
+}
+.tl li i {
+  position: absolute;
+  inset-inline-start: 0;
+  top: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--brand);
+  border: 3px solid var(--brand-soft);
+}
+.tl li.wait i {
+  background: var(--surface-3);
+  border-color: var(--surface-2);
+}
+.tl li.bad i {
+  background: var(--danger);
+  border-color: var(--danger-soft);
+}
+.tl li.now i {
+  background: var(--warn);
+  border-color: var(--warn-soft);
+  animation: blink 1.2s infinite;
+}
+.tl li b {
+  display: block;
+}
+.tl li span {
+  color: var(--muted);
+  font-size: 12.5px;
+}

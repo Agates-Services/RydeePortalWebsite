@@ -1,0 +1,174 @@
+/* ---------- map ---------- */
+.mapbox {
+  position: relative;
+  border-radius: var(--r);
+  overflow: hidden;
+  aspect-ratio: 390/844;
+  max-height: 78vh;
+  margin-inline: auto;
+  background: var(--map-land);
+  border: 1px solid var(--line);
+}
+.mapbox.wide {
+  aspect-ratio: auto;
+  height: 100%;
+}
+.mapbox > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.mk {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  z-index: 3;
+}
+.dotmk {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--surface);
+  border: 2px solid var(--brand);
+  box-shadow: var(--shadow);
+  cursor: pointer;
+  transition: transform 0.15s;
+}
+.dotmk:hover,
+.dotmk.sel {
+  transform: scale(1.25);
+  z-index: 9;
+}
+.dotmk svg {
+  width: 15px;
+  height: 15px;
+  color: var(--brand-600);
+}
+.dotmk.trip {
+  background: var(--brand);
+  border-color: #fff;
+}
+.dotmk.trip svg {
+  color: #fff;
+}
+.dotmk.pick {
+  background: var(--info);
+  border-color: #fff;
+}
+.dotmk.pick svg {
+  color: #fff;
+}
+.dotmk.arr {
+  background: var(--accent);
+  border-color: #fff;
+}
+.dotmk.arr svg {
+  color: #fff;
+}
+.dotmk.req {
+  background: var(--warn);
+  border-color: #fff;
+  border-radius: 8px;
+}
+.dotmk.req svg {
+  color: #fff;
+}
+.dotmk.sos {
+  background: var(--danger);
+  border-color: #fff;
+  animation: sos 1s infinite;
+}
+.dotmk.sos svg {
+  color: #fff;
+}
+.dotmk.st {
+  background: var(--ink);
+  border-color: #fff;
+  border-radius: 7px;
+  width: 24px;
+  height: 24px;
+}
+.dotmk.st svg {
+  color: #fff;
+  width: 13px;
+  height: 13px;
+}
+.dotmk.off {
+  border-color: var(--muted);
+  opacity: 0.6;
+}
+.dotmk.off svg {
+  color: var(--muted);
+}
+@keyframes sos {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(229, 72, 77, 0.6);
+  }
+  50% {
+    box-shadow: 0 0 0 12px rgba(229, 72, 77, 0);
+  }
+}
+.map-legend {
+  position: absolute;
+  top: 10px;
+  inset-inline-start: 10px;
+  background: var(--surface);
+  border-radius: 12px;
+  padding: 8px 10px;
+  box-shadow: var(--shadow);
+  font-size: 11.5px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  z-index: 6;
+}
+.map-legend span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.map-legend i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+.pinD {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--brand);
+  border: 3px solid #fff;
+  box-shadow: var(--shadow);
+}
+.pinD.d {
+  background: var(--ink);
+  border-radius: 4px;
+}
+.route-line {
+  stroke-dasharray: 10 8;
+  animation: dash 1s linear infinite;
+}
+@keyframes dash {
+  to {
+    stroke-dashoffset: -18;
+  }
+}
+.map-pop {
+  position: absolute;
+  z-index: 10;
+  background: var(--surface);
+  border-radius: 14px;
+  box-shadow: var(--shadow-lg);
+  padding: 12px 14px;
+  width: 230px;
+  transform: translate(-50%, calc(-100% - 18px));
+  font-size: 13px;
+}
+.map-pop .x {
+  position: absolute;
+  top: 6px;
+  inset-inline-end: 6px;
+}

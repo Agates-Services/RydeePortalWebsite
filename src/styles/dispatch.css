@@ -1,0 +1,44 @@
+/* ---------- request (dispatch) cards ---------- */
+.req {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 14px;
+  background: var(--surface);
+}
+.req .ring {
+  width: 46px;
+  height: 46px;
+  position: relative;
+  flex-shrink: 0;
+}
+.req .ring svg {
+  width: 46px;
+  height: 46px;
+  transform: rotate(-90deg);
+}
+.req .ring b {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font: 800 14px var(--f);
+}
+.sent {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+.sent .s {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  padding: 4px 9px 4px 4px;
+  border-radius: 99px;
+  background: var(--surface-2);
+}
+.sent .s.dec {
+  opacity: 0.5;
+  text-decoration: line-through;
+}

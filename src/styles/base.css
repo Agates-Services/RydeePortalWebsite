@@ -1,0 +1,149 @@
+:root {
+  --brand: #00a499;
+  --brand-600: #00756d;
+  --brand-soft: #e3f6f2;
+  --ink: #0f2a24;
+  --ink-2: #3f6b64;
+  --muted: #5b7a72;
+  --bg: #f3f7f6;
+  --surface: #ffffff;
+  --surface-2: #f0f6f4;
+  --surface-3: #e2eeea;
+  --line: #e0ece8;
+  --side: #0f2a24;
+  --side-2: #163a32;
+  --side-ink: #cfe5df;
+  --side-muted: #7fa79d;
+  --accent: #6c5ce7;
+  --accent-soft: #eeebff;
+  --warn: #e07b2c;
+  --warn-soft: #fff1e6;
+  --danger: #e5484d;
+  --danger-soft: #fdecec;
+  --info: #2f7bff;
+  --info-soft: #e8f0ff;
+  --star: #ffb020;
+  --shadow-sm: 0 1px 2px rgba(13, 26, 22, 0.05), 0 1px 3px rgba(13, 26, 22, 0.07);
+  --shadow: 0 8px 28px rgba(13, 26, 22, 0.1);
+  --shadow-lg: 0 24px 60px rgba(13, 26, 22, 0.22);
+  --r: 16px;
+  --f: 'Plus Jakarta Sans', system-ui, sans-serif;
+  --map-land: #eef5f2;
+  --map-block: #e2ece8;
+  --map-park: #cbebdc;
+  --map-water: #bfe0f0;
+  --map-road: #ffffff;
+  --map-road-case: #d6ddd9;
+  --map-major: #ffe9a8;
+  --map-major-case: #e9cf7e;
+  --map-label: #6f7e79;
+  --route: #0f2a24;
+  color-scheme: light;
+}
+[data-theme='dark'] {
+  --brand: #14b8aa;
+  --brand-600: #2bd4c4;
+  --brand-soft: #0f2e2a;
+  --ink: #e8f1ee;
+  --ink-2: #b5cec7;
+  --muted: #86a39b;
+  --bg: #0a1311;
+  --surface: #111d1a;
+  --surface-2: #162521;
+  --surface-3: #1e302b;
+  --line: #20332e;
+  --side: #07100e;
+  --side-2: #12221e;
+  --accent-soft: #25214a;
+  --warn-soft: #3a2614;
+  --danger-soft: #3a1719;
+  --info-soft: #14223d;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+  --map-land: #121a17;
+  --map-block: #18221f;
+  --map-park: #16312a;
+  --map-water: #0e2533;
+  --map-road: #26322e;
+  --map-road-case: #1b2522;
+  --map-major: #3b3a28;
+  --map-major-case: #2c2b1e;
+  --map-label: #71827c;
+  --route: #e8f1ee;
+  color-scheme: dark;
+}
+[lang='ur'] {
+  --f: 'Noto Nastaliq Urdu', 'Plus Jakarta Sans', serif;
+}
+* {
+  box-sizing: border-box;
+  min-width: 0;
+}
+html,
+body {
+  margin: 0;
+  height: 100%;
+}
+body {
+  font: 14.5px/1.5 var(--f);
+  background: var(--bg);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+}
+[lang='ur'] body {
+  line-height: 1.9;
+}
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+button {
+  cursor: pointer;
+  background: none;
+  border: 0;
+  padding: 0;
+}
+a {
+  color: var(--brand-600);
+  text-decoration: none;
+}
+:where(svg) {
+  width: 18px;
+  height: 18px;
+}
+svg {
+  flex-shrink: 0;
+}
+.avatar {
+  color: #fff !important;
+}
+.avatar svg {
+  width: 15px;
+  height: 15px;
+}
+.badge svg {
+  width: 13px;
+  height: 13px;
+}
+.login .art .mapdeco svg {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 390/844;
+}
+:focus-visible {
+  outline: 2.5px solid var(--brand);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+.flip {
+  transform: scaleX(-1);
+}
+[dir='rtl'] .flip {
+  transform: none;
+}
+[dir='rtl'] .rflip {
+  transform: scaleX(-1);
+}

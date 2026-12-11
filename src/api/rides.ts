@@ -1,331 +1,109 @@
-import { EndpointNotAvailableError, joinUrl, post } from "./client";
+import { queryOptions } from '@tanstack/react-query';
+import { adminListAll, adminRequest, request } from './client';
+import { pkDay, toRide } from './adapters';
+import type { AdminRide, AdminRideSummary } from './admin-types';
+import type { Ride, RideStatus, RidesSummary } from './types';
+import { LIVE_STATUSES } from './types';
 
-export const API_GET_RIDES_URL = joinUrl("/get-rides");
-export const API_GET_ALL_TRIPS_URL = joinUrl("/get-all-trips");
-export const API_GET_DRIVER_TRIPS_URL = joinUrl("/get-driver-trips");
-export const API_GET_RIDE_URL = joinUrl("/get-ride");
-export const API_GET_RIDES_SUMMARY_URL = joinUrl("/get-rides-summary");
-
-export const LIVE_POLL_MS = 12_000;
-
-export type RideTab = "live" | "upcoming" | "completed" | "canceled";
-
-export type RideStatus =
-  | "going_to_pick"
-  | "waiting_for_ride"
-  | "in_transit"
-  | "arrived"
-  | "scheduled"
-  | "completed"
-  | "canceled";
-
-export interface RideParty {
-  name: string;
-  phone: string;
+export interface RideFilters {
+  status?: RideStatus[];
+  riderId?: string;
+  customerId?: string;
+  from?: string;
+  to?: string;
+  q?: string;
 }
 
-export interface RidePlace {
-  label: string;
-  lat: number;
-  lng: number;
+const LIVE_POLL_MS = 10_000;
+const DAY_MS = 86_400_000;
+const MAX_RANGE_DAYS = 31;
+
+export const rideFee = (r: Ride, pct: number) => r.payment?.platformFee ?? Math.round((r.fare.amount * pct) / 100);
+export const riderNet = (r: Ride, pct: number) => r.payment?.riderNet ?? r.fare.amount - rideFee(r, pct);
+
+export const ridesKeys = {
+  all: ['rides'] as const,
+  list: (f: RideFilters) => [...ridesKeys.all, 'list', f] as const,
+  detail: (id: string) => [...ridesKeys.all, 'detail', id] as const,
+  summary: () => [...ridesKeys.all, 'summary'] as const,
+};
+
+function tabOf(status?: RideStatus[]) {
+  if (!status?.length) return 'all';
+  if (status.every((s) => LIVE_STATUSES.includes(s))) return 'live';
+  if (status.length === 1 && status[0] === 'completed') return 'completed';
+  if (status.length === 1 && status[0] === 'cancelled') return 'missed';
+  return 'all';
 }
 
-export interface RideFare {
-  amount: number;
-  currency: string;
+// The backend reads at most 31 days and defaults to the last 7.
+function rangeOf(f: RideFilters) {
+  if (!f.from && !f.to) return {};
+  const to = f.to ? new Date(f.to) : new Date();
+  const earliest = to.getTime() - (MAX_RANGE_DAYS - 1) * DAY_MS;
+  const from = f.from ? Math.max(Date.parse(f.from), earliest) : to.getTime() - 6 * DAY_MS;
+  return { from: pkDay(from), to: pkDay(to) };
 }
 
-export interface RideLocation {
-  lat: number;
-  lng: number;
-  updatedAt: string;
+const matches = (f: RideFilters) => (r: Ride) => {
+  if (f.status?.length && !f.status.includes(r.status)) return false;
+  if (f.from && r.createdAt && Date.parse(r.createdAt) < Date.parse(f.from)) return false;
+  const q = f.q?.trim().toLowerCase();
+  return !q || [r.rideCode, r.customer.name, r.rider?.name].some((x) => x?.toLowerCase().includes(q));
+};
+
+async function list(f: RideFilters, signal?: AbortSignal): Promise<Ride[]> {
+  const rows = f.riderId
+    ? await adminListAll<AdminRideSummary>(`/riders/${encodeURIComponent(f.riderId)}/rides`, {}, signal)
+    : f.customerId
+      ? await adminListAll<AdminRideSummary>(`/customers/${encodeURIComponent(f.customerId)}/rides`, {}, signal)
+      : await adminListAll<AdminRideSummary>('/rides', { tab: tabOf(f.status), ...rangeOf(f) }, signal);
+  return rows.map(toRide).filter(matches(f));
 }
 
-export interface RideEta {
-  minutes: number;
-  distanceKm: number;
-}
+const getRide = (id: string, signal?: AbortSignal) =>
+  adminRequest<AdminRide>(`/rides/${encodeURIComponent(id)}`, { signal }).then(toRide);
 
-export interface Ride {
-  rideId: string;
-  status: RideStatus;
-  rider: RideParty;
-  customer: RideParty;
-  pickup: RidePlace;
-  dropoff: RidePlace;
-  startedAt?: string;
-  scheduledAt?: string;
-  completedAt?: string;
-  canceledAt?: string;
-  canceledBy?: "rider" | "customer";
-  cancelReason?: string;
-  fare?: RideFare;
-  riderLocation?: RideLocation;
-  eta?: RideEta;
-  routePolyline?: string;
-  traveledPath?: string;
-  plannedDistanceKm?: number;
-  traveledDistanceKm?: number;
-  waitingMinutes?: number;
-}
+const CANCEL_CODES: Record<string, string> = {
+  'Customer asked support to cancel': 'customer_asked',
+  'Rider has a problem': 'rider_problem',
+  'Safety concern': 'safety',
+};
 
-export interface RidesCounts {
-  live: number;
-  upcoming: number;
-  completed: number;
-  canceled: number;
-}
+export const ridesApi = {
+  list,
+  get: getRide,
+  byCode: (code: string) => getRide(code),
+  // Reports, fares and notifications still read this; it moves with those screens.
+  summary: (signal?: AbortSignal) => request<RidesSummary>('/rides/summary', { signal }),
+  cancel: (id: string, reason?: string) =>
+    adminRequest<AdminRide>(`/rides/${encodeURIComponent(id)}/cancel`, {
+      method: 'POST',
+      body:
+        reason && CANCEL_CODES[reason] ? { reasonCode: CANCEL_CODES[reason] } : { reasonCode: 'other', note: reason },
+    }).then(toRide),
+};
 
-export type RideSortKey =
-  | "rideId"
-  | "status"
-  | "riderName"
-  | "customerName"
-  | "pickupLabel"
-  | "dropoffLabel"
-  | "fareAmount"
-  | "startedAt"
-  | "scheduledAt"
-  | "completedAt"
-  | "duration"
-  | "canceledAt"
-  | "canceledBy";
-
-export type RideSortDir = "asc" | "desc";
-
-export type RidesScope = "mine" | "all";
-
-export interface GetRidesRequest {
-  tab: RideTab;
-  page?: number;
-  pageSize?: number;
-  sortBy?: RideSortKey;
-  sortDir?: RideSortDir;
-  scope?: RidesScope;
-  phone?: string;
-  userId?: string;
-}
-
-export interface GetRidesResponse {
-  rides: Ride[];
-  total: number;
-  counts: RidesCounts;
-}
-
-export interface GetRideResponse {
-  ride: Ride;
-}
-
-interface TripLocationWire {
-  address?: unknown;
-  lat?: unknown;
-  lon?: unknown;
-  long?: unknown;
-}
-
-interface TripWire {
-  rideId?: unknown;
-  ride_id?: unknown;
-  tripId?: unknown;
-  trip_id?: unknown;
-  id?: unknown;
-  cust?: {
-    name?: unknown;
-    phone?: unknown;
-    origin?: TripLocationWire;
-    dest?: TripLocationWire;
-  };
-  driverInfo?: {
-    id?: unknown;
-    name?: unknown;
-    phone?: unknown;
-  };
-  created_at?: unknown;
-  status?: unknown;
-  comment?: unknown;
-  fare?: unknown;
-}
-
-function tripStatus(value: unknown): RideStatus {
-  const status = typeof value === "string"
-    ? value.trim().toUpperCase().replace(/[\s-]+/g, "_")
-    : "";
-  if (["COMPLETED", "COMPLETE"].includes(status)) return "completed";
-  if (["CANCELED", "CANCELLED"].includes(status)) return "canceled";
-  if (["IN_TRANSIT", "ONGOING", "STARTED"].includes(status)) return "in_transit";
-  if (status === "ARRIVED") return "arrived";
-  if (["WAITING", "WAITING_FOR_RIDE"].includes(status)) return "waiting_for_ride";
-  if (["GOING_TO_PICK", "GOING_TO_PICKUP", "PICKUP"].includes(status)) return "going_to_pick";
-  if (["PENDING", "CONFIRMED", "REQUESTED", "SCHEDULED"].includes(status)) return "scheduled";
-  return "scheduled";
-}
-
-function mapTrip(raw: unknown, index: number): Ride | null {
-  if (!raw || typeof raw !== "object") return null;
-  const trip = raw as TripWire;
-  const pickup = trip.cust?.origin;
-  const dropoff = trip.cust?.dest;
-  const status = tripStatus(trip.status);
-  const createdAt = typeof trip.created_at === "string" ? trip.created_at : undefined;
-  const rawId = trip.rideId ?? trip.ride_id ?? trip.tripId ?? trip.trip_id ?? trip.id;
-  const rideId = typeof rawId === "string" && rawId !== "" ? rawId : `TRIP-${createdAt ?? index}-${index}`;
-
-  return {
-    rideId,
-    status,
-    rider: {
-      name: typeof trip.driverInfo?.name === "string" ? trip.driverInfo.name : "",
-      phone: typeof trip.driverInfo?.phone === "string" ? trip.driverInfo.phone : "",
-    },
-    customer: {
-      name: typeof trip.cust?.name === "string" ? trip.cust.name : "",
-      phone: typeof trip.cust?.phone === "string" ? trip.cust.phone : "",
-    },
-    pickup: {
-      label: typeof pickup?.address === "string" ? pickup.address : "",
-      lat: typeof pickup?.lat === "number" ? pickup.lat : 0,
-      lng: typeof pickup?.lon === "number" ? pickup.lon : typeof pickup?.long === "number" ? pickup.long : 0,
-    },
-    dropoff: {
-      label: typeof dropoff?.address === "string" ? dropoff.address : "",
-      lat: typeof dropoff?.lat === "number" ? dropoff.lat : 0,
-      lng: typeof dropoff?.lon === "number" ? dropoff.lon : typeof dropoff?.long === "number" ? dropoff.long : 0,
-    },
-    ...(status === "completed"
-      ? { completedAt: createdAt }
-      : status === "canceled"
-        ? { canceledAt: createdAt, cancelReason: typeof trip.comment === "string" ? trip.comment : undefined }
-        : status === "scheduled"
-          ? { scheduledAt: createdAt }
-          : { startedAt: createdAt }),
-    ...(typeof trip.fare === "number" ? { fare: { amount: trip.fare, currency: "PKR" } } : {}),
-  };
-}
-
-export async function getRides(body: GetRidesRequest): Promise<GetRidesResponse> {
-  const raw = body.scope === "mine"
-    ? await post<{ success?: unknown; rides?: unknown; trips?: unknown }>(API_GET_DRIVER_TRIPS_URL, {
-        userId: body.userId ?? body.phone,
-        phone: body.phone,
-      })
-    : await post<{ success?: unknown; rides?: unknown; trips?: unknown }>(API_GET_ALL_TRIPS_URL, {});
-
-  const tripRows = Array.isArray(raw.trips)
-    ? raw.trips
-    : Array.isArray(raw.rides)
-      ? raw.rides
-      : [];
-  const rides = tripRows.map(mapTrip).filter((ride): ride is Ride => ride !== null);
-
-  const tabRides = rides.filter((ride) => {
-    if (body.tab === "live") {
-      return ride.status === "going_to_pick" || ride.status === "waiting_for_ride" || ride.status === "in_transit" || ride.status === "arrived";
-    }
-    if (body.tab === "upcoming") return ride.status === "scheduled";
-    if (body.tab === "completed") return ride.status === "completed";
-    return ride.status === "canceled";
+export const ridesQuery = (f: RideFilters = {}, live = false) =>
+  queryOptions({
+    queryKey: ridesKeys.list(f),
+    queryFn: ({ signal }) => ridesApi.list(f, signal),
+    refetchInterval: live ? LIVE_POLL_MS : false,
   });
 
-  const counts: RidesCounts = {
-    live: rides.filter((ride) => ["going_to_pick", "waiting_for_ride", "in_transit", "arrived"].includes(ride.status)).length,
-    upcoming: rides.filter((ride) => ride.status === "scheduled").length,
-    completed: rides.filter((ride) => ride.status === "completed").length,
-    canceled: rides.filter((ride) => ride.status === "canceled").length,
-  };
+export const liveRidesQuery = () => ridesQuery({ status: LIVE_STATUSES }, true);
 
-  const sorted = sortTrips(tabRides, body.sortBy, body.sortDir);
-  const page = typeof body.page === "number" && body.page > 0 ? body.page : 1;
-  const pageSize = typeof body.pageSize === "number" && body.pageSize > 0 ? body.pageSize : tabRides.length;
-  const start = (page - 1) * pageSize;
-
-  return {
-    rides: sorted.slice(start, start + pageSize),
-    total: sorted.length,
-    counts,
-  };
-}
-
-export interface GetRideRequest {
-  rideId: string;
-  scope?: RidesScope;
-  phone?: string;
-}
-
-export function getRide(body: GetRideRequest): Promise<GetRideResponse> {
-  return post<GetRideResponse>(API_GET_RIDE_URL, body);
-}
-
-export interface RidesAreaCount {
-  label: string;
-  rides: number;
-}
-
-export interface RidesMonthlyPoint {
-  month: string;
-  completed: number;
-  canceled: number;
-}
-
-export interface RidesSummary {
-  completedTotal: number;
-  canceledTotal: number;
-  liveTotal: number;
-  upcomingTotal: number;
-  areas: RidesAreaCount[];
-  monthly: RidesMonthlyPoint[];
-}
-
-export function getRidesSummary(): Promise<RidesSummary> {
-  return post<RidesSummary>(API_GET_RIDES_SUMMARY_URL, {});
-}
-
-export interface RideChanges {
-  pickupLabel?: string;
-  dropoffLabel?: string;
-  fareAmount?: number;
-}
-
-// There is no update-ride or delete-ride endpoint in docs/design/API-Document-V1.pdf yet, so both
-// functions fail with EndpointNotAvailableError and the Rides page tells the user. When the backend
-// adds them, replace each body with a post() call and add matching mock handlers.
-export async function updateRide(rideId: string, changes: RideChanges): Promise<void> {
-  void rideId;
-  void changes;
-  throw new EndpointNotAvailableError("update-ride");
-}
-
-export async function deleteRide(rideId: string): Promise<void> {
-  void rideId;
-  throw new EndpointNotAvailableError("delete-ride");
-}
-
-function tripTime(ride: Ride): number {
-  const value = ride.completedAt ?? ride.startedAt ?? ride.scheduledAt ?? ride.canceledAt;
-  const time = value ? new Date(value).getTime() : Number.NaN;
-  return Number.isNaN(time) ? Number.NEGATIVE_INFINITY : time;
-}
-
-function sortTrips(trips: Ride[], sortBy?: RideSortKey, sortDir?: RideSortDir): Ride[] {
-  const dir = sortDir === "asc" ? 1 : -1;
-  return [...trips].sort((a, b) => {
-    let result: number;
-    switch (sortBy) {
-      case "rideId": result = a.rideId.localeCompare(b.rideId, undefined, { numeric: true }); break;
-      case "status": result = a.status.localeCompare(b.status); break;
-      case "riderName": result = a.rider.name.localeCompare(b.rider.name); break;
-      case "customerName": result = a.customer.name.localeCompare(b.customer.name); break;
-      case "pickupLabel": result = a.pickup.label.localeCompare(b.pickup.label); break;
-      case "dropoffLabel": result = a.dropoff.label.localeCompare(b.dropoff.label); break;
-      case "fareAmount": result = (a.fare?.amount ?? 0) - (b.fare?.amount ?? 0); break;
-      case "startedAt": result = (a.startedAt ? new Date(a.startedAt).getTime() : 0) - (b.startedAt ? new Date(b.startedAt).getTime() : 0); break;
-      case "scheduledAt": result = (a.scheduledAt ? new Date(a.scheduledAt).getTime() : 0) - (b.scheduledAt ? new Date(b.scheduledAt).getTime() : 0); break;
-      case "completedAt": result = (a.completedAt ? new Date(a.completedAt).getTime() : 0) - (b.completedAt ? new Date(b.completedAt).getTime() : 0); break;
-      case "duration": result = ((a.completedAt && a.startedAt ? new Date(a.completedAt).getTime() - new Date(a.startedAt).getTime() : 0) - (b.completedAt && b.startedAt ? new Date(b.completedAt).getTime() - new Date(b.startedAt).getTime() : 0)); break;
-      case "canceledAt": result = (a.canceledAt ? new Date(a.canceledAt).getTime() : 0) - (b.canceledAt ? new Date(b.canceledAt).getTime() : 0); break;
-      case "canceledBy": result = (a.canceledBy ?? "").localeCompare(b.canceledBy ?? ""); break;
-      default: result = tripTime(a) - tripTime(b);
-    }
-    if (result === 0) result = a.rideId.localeCompare(b.rideId, undefined, { numeric: true });
-    return sortBy === undefined ? -result : dir * result;
+export const rideQuery = (id: string) =>
+  queryOptions({
+    queryKey: ridesKeys.detail(id),
+    queryFn: ({ signal }) => ridesApi.get(id, signal),
+    refetchInterval: (q) =>
+      q.state.data && !['completed', 'cancelled'].includes(q.state.data.status) ? LIVE_POLL_MS : false,
   });
-}
+
+export const ridesSummaryQuery = () =>
+  queryOptions({
+    queryKey: ridesKeys.summary(),
+    queryFn: ({ signal }) => ridesApi.summary(signal),
+    refetchInterval: 30_000,
+  });

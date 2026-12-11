@@ -1,106 +1,69 @@
-# Rydee Portal Website
+# RydeE Admin Portal
 
-React + TypeScript + Vite front-end for the Rydee rider/operator portal.
+React rebuild of the RydeE admin prototype (`docs/prototype/admin-portal-v2.html`), wired to RydeeBackend's `/v1` API.
 
-## Quick Start
+## Stack
+
+React 19 · TypeScript (strict) · Vite 8 · React Router 7 · TanStack Query 5 (server state) · zustand (session, prefs, roles) · Vitest + Testing Library.
+
+## Run locally
+
+1. Start RydeeBackend on `:3000` and seed it (`npm run seed`, optionally `npm run seed:demo`).
+2. In this repo:
 
 ```bash
-npm i             # install dependencies
-cp .env.example .env
-npm run dev       # http://127.0.0.1:5173
+npm install
+cp .env.example .env.development.local
+npm run dev
 ```
 
-## Project Structure
+The app runs on http://localhost:5173. Vite proxies `/v1` to `VITE_PROXY_TARGET`, so the backend's default CORS origin works.
 
-```
-src/
-├── assets/                    # static images (Logo.png, MapIcon.png)
-├── components/                # cross-feature user-interface primitives
-│   ├── shared.tsx             # Bg, Logo, cardStyle, btnPrimary, inputBase, FieldInput, Spinner
-│   └── ui/                    # shadcn-derived primitives
-├── features/                  # feature-scoped modules
-│   ├── auth/
-│   │   ├── AuthProvider.tsx   # React context: { profile, login, logout }
-│   │   ├── ProtectedRoute.tsx # ProtectedRoute (allow=[Role]) + PublicOnly guards
-│   │   └── pages/
-│   │       ├── AuthShell.tsx  # shared visual chrome
-│   │       ├── LoginPage.tsx  # POST /user/login
-│   │       └── RegisterPage.tsx  # POST /register/user (+ /admin/register variant)
-│   ├── dashboards/            # RiderDashboard, AdminDashboard, OperatorDashboard
-│   └── riders/                # ActiveRiders, PendingRiders, BlockedRiders, AllRiders
-├── lib/
-│   └── config.ts              # API endpoint constants (environment-driven)
-├── mocks/                     # mock service worker handlers (development only, tree-shaken from production)
-│   ├── browser.ts             # setupWorker(...handlers)
-│   └── handlers/
-│       ├── index.ts
-│       └── auth.ts            # POST /user/login, POST /register/user
-├── styles/
-│   └── index.css              # global styles + design tokens
-├── types/
-│   └── profile.ts             # Profile, ROLES=[Operator,Customer,Rider], roleHome()
-├── main.tsx                   # entry: RouterProvider + conditional mock-worker boot
-└── router.tsx                 # createBrowserRouter tree
-```
+Dev sign-in (from the backend seed script): admin `03007654321` / `admin1234`, operator `03007654322` / `operator1234`, rider `03001234567` / PIN `123456`. The login page shows these as one-click buttons in dev builds only.
+
+## Environment
+
+| Variable            | Purpose                                                                                                                  |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `VITE_PROXY_TARGET` | Dev proxy target for `/v1` (default `http://localhost:3000`)                                                             |
+| `VITE_API_BASE_URL` | Absolute API origin for production builds; empty means same-origin `/v1`                                                 |
+| `VITE_MOCK_API`     | `true` serves every `/v1` call from the in-browser mock backend (set by `.env.mock`; never bundled in production builds) |
+| `VITE_ENABLE_MOCKS` | `false` turns off the portal-side demo data, so areas without a backend endpoint show an error state instead             |
 
 ## Scripts
 
-| Script                     | What it does                                                                                              |
-| -------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `npm run dev`              | Vite development server (http://127.0.0.1:5173). Boots the mock service worker if `VITE_ENABLE_MSW=true`. |
-| `npm run build`            | Production build to `dist/`. Excludes the mock worker entirely.                                           |
-| `npm run lint`             | ESLint over `src/`.                                                                                       |
-| `npm run typecheck`        | `tsc --noEmit` (project's current mode).                                                                  |
-| `npm run typecheck:strict` | `tsc --noEmit --strict` — must stay at 0 errors.                                                          |
-| `npm run format`           | Prettier over the repository.                                                                             |
+| Script             | What it does                                                                                                                                              |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run dev`      | Dev server against RydeeBackend                                                                                                                           |
+| `npm run dev:mock` | Dev server with no backend: the whole `/v1` API runs in the browser from `src/mocks/api` (seeded Lahore data, same dev sign-ins; changes reset on reload) |
+| `npm run verify`   | Typecheck, lint, test and build (run before every commit)                                                                                                 |
+| `npm run test`     | Unit and component tests                                                                                                                                  |
+| `npm run format`   | Prettier                                                                                                                                                  |
 
-## Environment (`.env.example`)
+## Layout
 
-| Variable                | Purpose                                                                                                                                         |
-| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `VITE_API_LOGIN_URL`    | Login endpoint. Leave blank locally to fall back to `http://localhost:3000/user/login`.                                                         |
-| `VITE_API_REGISTER_URL` | Register endpoint. Same defaulting.                                                                                                             |
-| `VITE_ENABLE_MSW`       | `true` → the mock worker intercepts the two auth endpoints locally (development only). Set to anything else (or unset) to hit the real backend. |
+```
+src/
+  api/          HTTP client, typed endpoint modules, queryOptions factories; demo.ts for domains the backend lacks
+  app/          shell, router, guards, providers, query client
+  auth/         role → area permissions (useCan)
+  components/   shared UI: DataTable, overlays, charts, map, badges
+  design/       icons, logo
+  features/<x>/ one folder per screen
+  i18n/         English keys, Urdu dictionary (RTL)
+  lib/          formatting, CSV, dates
+  mocks/        seeded demo database
+  stores/       zustand: session, prefs
+  styles/       prototype CSS, split by area
+docs/
+  api/CONTRACT.md   backend contract the portal is built against
+  BACKEND-GAPS.md   what is still demo data and which endpoints would replace it
+```
 
-Never commit a real `.env`. See `.gitignore`.
+## Conventions
 
-## Local Development — with or without a backend
-
-**Without a backend (default for a solo frontend session)**
-
-1. `.env` has `VITE_ENABLE_MSW=true`.
-2. `npm run dev` — console shows the mock worker is enabled.
-3. Log in with a seed user (login form takes **phone + password**):
-
-   | Role     | Phone        | Password   | Lands at                    |
-   | -------- | ------------ | ---------- | --------------------------- |
-   | Rider    | `0300111111` | `rider`    | `/rider`                    |
-   | Admin    | `0300222222` | `admin`    | `/admin`                    |
-   | Operator | `0300333333` | `operator` | `/operator`                 |
-   | Customer | `0300444444` | `customer` | back to `/login` (see note) |
-
-   The Customer seed intentionally exercises the unknown-role logout
-   path: Customer has no dashboard, so `PublicOnly` calls `logout()` and
-   returns you to the login form. **Do not remove this seed** — it is the
-   only in-app way to smoke-test that fix without hand-editing state.
-
-   Full contract and seed details: [`src/mocks/README.md`](src/mocks/README.md).
-
-**Against the real backend**
-
-1. Start the backend (default expected on `http://localhost:3000`).
-2. Set `VITE_ENABLE_MSW=false` (or delete the line) in `.env`.
-3. `npm run dev`. Fetches now hit the real backend unchanged.
-4. Optional: point at a different backend by setting `VITE_API_LOGIN_URL` / `VITE_API_REGISTER_URL`.
-
-The mock worker never runs in `npm run build` — the dynamic import combined with
-the `import.meta.env.DEV` guard causes Rollup to tree-shake the entire
-`src/mocks/` tree out of the production bundle. Verified per build:
-`rg msw dist/assets/*.js` → 0 hits.
-
-## CI Notes
-
-- Node 18+ recommended.
-- Order for a fresh pull request: `npm ci && npm run lint && npm run typecheck && npm run typecheck:strict && npm run build`.
-- Production bundle must not reference the mock worker — grep the output as an extra safeguard.
-- Formatting is Prettier-enforced but not blocking; run `npm run format` before pushing.
+- Server data goes through TanStack Query only. Each API module exports `xxxQuery()` factories and an `xxxApi` object of mutations. Moving a demo domain to a real endpoint only touches `src/api`.
+- Auth uses the `X-Session-Token` header. Staff sessions last 30 days and cannot be refreshed, so a 401 signs the user out. Rider tokens refresh once, single-flight, then sign out on failure.
+- Errors use the backend's `{error:{code,message}}` envelope as `ApiError`. Match on `code`, never on `message`.
+- UI strings are English keys passed through `t()`. Urdu lives in `src/i18n/ur.ts`, and a test checks that placeholders match.
+- Ride statuses are used exactly as the backend returns them: `matching|accepted|arrived|in_progress|completed|cancelled`.

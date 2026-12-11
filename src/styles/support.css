@@ -1,0 +1,114 @@
+/* ---------- support console ---------- */
+.console {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr) 280px;
+  height: calc(100vh - 190px);
+  min-height: 520px;
+  overflow: hidden;
+  padding: 0;
+}
+.console .col {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-inline-end: 1px solid var(--line);
+}
+.console .col:last-child {
+  border: 0;
+}
+.console .list {
+  overflow: auto;
+  flex: 1;
+}
+.conv {
+  display: flex;
+  gap: 10px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--line);
+  cursor: pointer;
+  text-align: start;
+  width: 100%;
+}
+.conv:hover {
+  background: var(--surface-2);
+}
+.conv.on {
+  background: var(--brand-soft);
+}
+.conv .u {
+  background: var(--danger);
+  color: #fff;
+  font: 700 11px var(--f);
+  border-radius: 99px;
+  padding: 0 7px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+}
+.msgs {
+  flex: 1;
+  overflow: auto;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: var(--surface-2);
+}
+.msg {
+  max-width: 72%;
+  padding: 9px 13px;
+  border-radius: 16px;
+  font-size: 13.5px;
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+.msg.agent {
+  align-self: flex-end;
+  background: var(--brand);
+  color: #fff;
+  border-end-end-radius: 4px;
+}
+.msg.them {
+  border-end-start-radius: 4px;
+}
+.msg.sys {
+  align-self: center;
+  background: transparent;
+  box-shadow: none;
+  color: var(--muted);
+  font-size: 12px;
+}
+.msg .tm {
+  display: block;
+  font-size: 10.5px;
+  opacity: 0.7;
+  margin-top: 2px;
+}
+.composer {
+  display: flex;
+  gap: 8px;
+  padding: 12px;
+  border-top: 1px solid var(--line);
+}
+.composer input {
+  flex: 1;
+  height: 42px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  padding: 0 14px;
+  outline: 0;
+}
+.quick {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 0 12px 10px;
+}
+.quick button {
+  font-size: 12px;
+  padding: 5px 10px;
+  border-radius: 99px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}

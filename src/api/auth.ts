@@ -1,50 +1,29 @@
-import { joinUrl, post } from "./client";
-import type { Profile } from "@/types/profile";
+import { adminRequest } from './client';
+import type { AreaId } from '@/auth/permissions';
 
-export const API_LOGIN_URL = joinUrl("/user-login");
-export const API_REGISTER_URL = joinUrl("/register-user");
-
-export interface LoginResult {
-  userId: string | null;
-  accessToken: string | null;
-  role: string;
-  profile: Profile;
-}
-
-interface RegisterPayload {
+export interface Me {
+  userId: string;
   name: string;
-  email?: string;
   phone: string;
-  dob: string;
-  address: string;
-  password: string;
-  role: string;
+  email: string | null;
+  roleId: string | null;
+  roleName: string | null;
+  areas: AreaId[];
+  mustChangePassword: boolean;
 }
 
-function titleCase(role: string): string {
-  return role.length === 0 ? role : role.charAt(0).toUpperCase() + role.slice(1).toLowerCase();
+export interface SignIn {
+  accessToken: string;
+  expiresAt: string;
+  me: Me;
 }
 
-export async function login(phone: string, password: string): Promise<LoginResult> {
-  const raw = await post<{
-    user_id?: unknown;
-    userId?: unknown;
-    accessToken?: unknown;
-    role?: string;
-    profile?: Partial<Profile> & { role?: string };
-  }>(API_LOGIN_URL, { phone, password });
-  const rawProfileRole = raw.profile?.role;
-  const topRole = raw.role ?? "";
-  const canonical = titleCase(
-    typeof rawProfileRole === "string" && rawProfileRole !== "" ? rawProfileRole : topRole,
-  );
-  const profile = { ...(raw.profile ?? {}), role: canonical } as Profile;
-  const rawId = raw.user_id ?? raw.userId;
-  const userId = typeof rawId === "string" ? rawId : null;
-  const accessToken = typeof raw.accessToken === "string" ? raw.accessToken : null;
-  return { userId, accessToken, role: canonical, profile };
-}
-
-export function registerUser(payload: RegisterPayload): Promise<unknown> {
-  return post<unknown>(API_REGISTER_URL, payload);
-}
+export const authApi = {
+  signIn: (phone: string, password: string) =>
+    adminRequest<SignIn>('/auth/sign-in', { method: 'POST', body: { phone, password }, auth: false }),
+  signOut: () => adminRequest<void>('/auth/sign-out', { method: 'POST' }),
+  me: () => adminRequest<Me>('/me'),
+  updateMe: (name: string) => adminRequest<Me>('/me', { method: 'PATCH', body: { name } }),
+  changePassword: (currentPassword: string, newPassword: string) =>
+    adminRequest<void>('/me/password', { method: 'POST', body: { currentPassword, newPassword } }),
+};

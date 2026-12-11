@@ -1,43 +1,25 @@
-import i18n from "i18next";
-import { initReactI18next } from "react-i18next";
-import en from "./locales/en.json";
-import ur from "./locales/ur.json";
+import { useCallback } from 'react';
+import { usePrefs, type Lang } from '@/stores/prefs';
+import { ur } from './ur';
 
-export const LANG_STORAGE_KEY = "rydee.lang";
+export type Vars = Record<string, string | number>;
 
-export type SupportedLanguage = "en" | "ur";
-
-function readInitialLanguage(): SupportedLanguage {
-  if (typeof window === "undefined") return "en";
-  const stored = window.localStorage.getItem(LANG_STORAGE_KEY);
-  return stored === "ur" || stored === "en" ? stored : "en";
+export function translate(lang: Lang, key: string, vars?: Vars): string {
+  let s = (lang === 'ur' && ur[key]) || key;
+  if (vars) for (const k in vars) s = s.split(`{${k}}`).join(String(vars[k]));
+  return s;
 }
 
-void i18n.use(initReactI18next).init({
-  resources: {
-    en: { translation: en },
-    ur: { translation: ur },
-  },
-  lng: readInitialLanguage(),
-  fallbackLng: "en",
-  interpolation: { escapeValue: true },
-});
-
-function syncHtmlLang(lang: string): void {
-  if (typeof document === "undefined") return;
-  const isUrdu = lang === "ur";
-  document.documentElement.lang = isUrdu ? "ur" : "en";
-  document.documentElement.dir = isUrdu ? "rtl" : "ltr";
+export function useT() {
+  const lang = usePrefs((s) => s.lang);
+  return useCallback((key: string, vars?: Vars) => translate(lang, key, vars), [lang]);
 }
 
-syncHtmlLang(i18n.language);
-i18n.on("languageChanged", syncHtmlLang);
-
-export function setLanguage(lang: SupportedLanguage): void {
-  if (typeof window !== "undefined") {
-    window.localStorage.setItem(LANG_STORAGE_KEY, lang);
-  }
-  void i18n.changeLanguage(lang);
+export function useLocale() {
+  const lang = usePrefs((s) => s.lang);
+  return lang === 'ur' ? 'ur-PK' : 'en-GB';
 }
 
-export default i18n;
+export function useLang() {
+  return usePrefs((s) => s.lang);
+}

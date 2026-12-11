@@ -1,32 +1,18 @@
-const NEEDS_QUOTE = /[",\r\n]/;
-const DANGEROUS_PREFIX = /^[=+\-@\t\r]/;
+import type { Column } from '@/components/DataTable';
 
-export function csvEscape(field: string): string {
-  const neutralised = DANGEROUS_PREFIX.test(field) ? `'${field}` : field;
-  if (NEEDS_QUOTE.test(neutralised) || neutralised !== field) {
-    return `"${neutralised.replace(/"/g, '""')}"`;
-  }
-  return neutralised;
+export function toCsv<T>(columns: Column<T>[], rows: T[]): string {
+  const cols = columns.filter((c) => c.csv);
+  const esc = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
+  return [cols.map((c) => esc(c.header)).join(','), ...rows.map((r) => cols.map((c) => esc(c.csv!(r))).join(','))].join(
+    '\n',
+  );
 }
 
-export function serializeCsv(
-  headers: readonly string[],
-  rows: readonly (readonly string[])[],
-): string {
-  const headerLine = headers.map(csvEscape).join(",");
-  const bodyLines = rows.map((row) => row.map(csvEscape).join(","));
-  return [headerLine, ...bodyLines].join("\r\n");
-}
-
-export function downloadCsv(csv: string, filename: string): void {
-  // The leading \uFEFF byte-order mark makes Excel open non-ASCII fields with the correct UTF-8 encoding.
-  const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
+export function downloadCsv(filename: string, csv: string) {
+  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  const a = document.createElement('a');
   a.href = url;
   a.download = filename;
-  document.body.appendChild(a);
   a.click();
-  document.body.removeChild(a);
   URL.revokeObjectURL(url);
 }

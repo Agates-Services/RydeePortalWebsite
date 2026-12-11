@@ -1,0 +1,16 @@
+@media (max-width: 1000px) {
+  #liveGrid,
+  #custGrid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+@media (max-width: 1180px) {
+  #rideGrid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+@media (max-width: 900px) {
+  #sosGrid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}

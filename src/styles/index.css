@@ -1,3 +1,12 @@
-@import "./fonts.css";
-@import "./tailwind.css";
-@import "./theme.css";
+@import './base.css';
+@import './shell.css';
+@import './atoms.css';
+@import './table.css';
+@import './charts.css';
+@import './map.css';
+@import './timeline.css';
+@import './dispatch.css';
+@import './support.css';
+@import './overlays.css';
+@import './login.css';
+@import './responsive.css';

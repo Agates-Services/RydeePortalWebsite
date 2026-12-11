@@ -1,96 +1,130 @@
-import { joinUrl, post } from "./client";
+import { queryOptions } from '@tanstack/react-query';
+import type { AdminReview, AdminRider, AdminRiderDoc, AdminRiderSummary } from './admin-types';
+import { docKeyOf, toFeedback, toRider, toRiderDocs } from './adapters';
+import { adminListAll, adminPage, adminRequest } from './client';
+import type { ActivationStatus, DocumentType, Gender, PublicRider } from './types';
 
-export const API_GET_ALL_RIDERS_URL = joinUrl("/get-all-riders");
-export const API_ACTIVATE_RIDER_URL = joinUrl("/activate-rider");
-export const API_UPDATE_USER_URL = joinUrl("/update-user");
-
-interface RidersResponse {
-  riders?: Array<Record<string, unknown>>;
-  rider?: Record<string, unknown>;
+export interface CreateRiderBody {
+  phone: string;
+  name: string;
+  her: boolean;
+  gender?: Gender;
+  cnic?: string;
+  license?: string;
 }
 
-interface RidersWireResponse {
-  riders?: unknown;
-  rider?: unknown;
+export interface PatchRiderBody {
+  name?: string;
+  phone?: string;
+  gender?: Gender;
+  email?: string;
+  address?: string;
+  dob?: string;
+  vehicle?: string;
+  plate?: string;
+  cnic?: string;
+  license?: string;
+  her?: boolean;
 }
 
-interface WireRider {
-  userId?: unknown;
-  role?: unknown;
-  profile?: unknown;
-  [key: string]: unknown;
+export const BLOCK_CODES: Record<string, string> = {
+  'Repeated cancellations': 'repeated_cancellations',
+  'Customer safety report': 'safety_report',
+  'Expired licence': 'expired_licence',
+  'Payment problem': 'payment_problem',
+  Other: 'other',
+};
+
+export const DOC_REJECT_CODES: Record<string, string> = {
+  'Photo is blurry': 'blurry',
+  'Document has expired': 'expired',
+  'Name does not match': 'name_mismatch',
+  Other: 'other',
+};
+
+function toAdminPatch({ vehicle, plate, license, ...rest }: PatchRiderBody, version?: number) {
+  const bike = { ...(vehicle !== undefined && { model: vehicle }), ...(plate !== undefined && { plate }) };
+  return {
+    ...rest,
+    ...(license !== undefined && { licenseNo: license }),
+    ...(Object.keys(bike).length > 0 && { bike }),
+    ...(version !== undefined && { version }),
+  };
 }
 
-function flattenRider(r: WireRider): Record<string, unknown> {
-  const profile = r.profile;
-  if (!profile || typeof profile !== "object") {
-    return r as Record<string, unknown>;
+const rider = (id: string) => `/riders/${encodeURIComponent(id)}`;
+
+// rydee-backend pages this list by ?page=N and ignores ?cursor, though it still returns meta.nextCursor.
+async function listRiderPages(query: Record<string, string | undefined>, signal?: AbortSignal) {
+  const out: AdminRiderSummary[] = [];
+  for (let page = 1; page <= 10; page++) {
+    const res = await adminPage<AdminRiderSummary>('/riders', { ...query, limit: 100, page }, signal);
+    out.push(...res.items);
+    if (!res.nextCursor) break;
   }
-  const flat: Record<string, unknown> = { ...(profile as Record<string, unknown>) };
-  flat.rawProfile = profile;
-  if (typeof r.userId !== "undefined" && !("userId" in flat)) flat.userId = r.userId;
-  if (typeof r.role !== "undefined" && !("role" in flat)) flat.role = r.role;
-  // Map new dateOfJoining onto the joinedAt field the mapper/UI already consume.
-  if (typeof flat.joinedAt === "undefined" && typeof flat.dateOfJoining === "string") {
-    flat.joinedAt = String(flat.dateOfJoining);
-  }
-  // Backend emits UPPERCASE activationStatus (PENDING/ACTIVE); the app works in
-  // lowercase everywhere, so normalise once at the boundary.
-  if (typeof flat.activationStatus === "string") {
-    flat.activationStatus = flat.activationStatus.toLowerCase();
-  }
-  // Backend moved cnic under profile.documents.cnic; lift it to the flat cnic
-  // field the mapper/UI consume, keeping any legacy top-level cnic as fallback.
-  const docs = flat.documents;
-  if (
-    docs &&
-    typeof docs === "object" &&
-    typeof (docs as Record<string, unknown>).cnic === "string"
-  ) {
-    flat.cnic = (docs as Record<string, unknown>).cnic;
-  }
-  return flat;
+  return out;
 }
 
-function normalise(res: RidersWireResponse): RidersResponse {
-  if (Array.isArray(res.riders)) {
-    return {
-      riders: (res.riders as WireRider[]).map(flattenRider),
-    };
-  }
-  if (res.rider && typeof res.rider === "object") {
-    const rider = flattenRider(res.rider as WireRider);
-    return { riders: [rider], rider };
-  }
-  if (!res.riders) return { riders: [] };
-  throw new Error("Invalid get-all-riders response");
-}
+export const ridersKeys = {
+  all: ['riders'] as const,
+  list: (status?: ActivationStatus, q = '') => [...ridersKeys.all, 'list', status ?? 'all', q] as const,
+  detail: (id: string) => [...ridersKeys.all, 'detail', id] as const,
+  feedback: (id: string) => [...ridersKeys.all, 'feedback', id] as const,
+  documents: (id: string) => [...ridersKeys.all, 'documents', id] as const,
+};
 
-export async function getAllRiders(): Promise<RidersResponse> {
-  const raw = await post<RidersWireResponse>(API_GET_ALL_RIDERS_URL);
-  return normalise(raw);
-}
+export const ridersApi = {
+  list: async (status?: ActivationStatus, signal?: AbortSignal, q?: string) =>
+    (await listRiderPages({ status, q: q?.trim() || undefined }, signal)).map(toRider),
+  get: async (id: string, signal?: AbortSignal) => toRider(await adminRequest<AdminRider>(rider(id), { signal })),
+  create: async ({ name, phone, her, ...extra }: CreateRiderBody): Promise<PublicRider> => {
+    const created = toRider(await adminRequest<AdminRider>('/riders', { method: 'POST', body: { name, phone, her } }));
+    const rest = Object.fromEntries(Object.entries(extra).filter(([, v]) => v)) as PatchRiderBody;
+    return Object.keys(rest).length ? ridersApi.patch(created.userId, rest, created.version) : created;
+  },
+  patch: async (id: string, body: PatchRiderBody, version?: number) =>
+    toRider(await adminRequest<AdminRider>(rider(id), { method: 'PATCH', body: toAdminPatch(body, version) })),
+  activate: async (id: string, pin: string) =>
+    toRider(await adminRequest<AdminRider>(`${rider(id)}/approve`, { method: 'POST', body: { pin } })),
+  resetPin: (id: string, pin: string) =>
+    adminRequest<{ ok: true }>(`${rider(id)}/pin`, { method: 'POST', body: { pin } }),
+  block: async (id: string, reason: string) =>
+    toRider(
+      await adminRequest<AdminRider>(`${rider(id)}/block`, {
+        method: 'POST',
+        body: { reasonCode: BLOCK_CODES[reason] ?? 'other' },
+      }),
+    ),
+  unblock: async (id: string) => toRider(await adminRequest<AdminRider>(`${rider(id)}/unblock`, { method: 'POST' })),
+  message: (id: string, text: string) =>
+    adminRequest<unknown>(`${rider(id)}/messages`, { method: 'POST', body: { kind: 'message', text } }),
+  feedback: async (id: string, signal?: AbortSignal) =>
+    (await adminListAll<AdminReview>(`${rider(id)}/reviews`, {}, signal, 200)).map(toFeedback),
+  documents: async (id: string, signal?: AbortSignal) =>
+    toRiderDocs(await adminRequest<AdminRiderDoc[]>(`${rider(id)}/documents`, { signal })),
+  approveDocument: (id: string, type: DocumentType) =>
+    adminRequest<AdminRiderDoc>(`${rider(id)}/documents/${docKeyOf(type)}/approve`, { method: 'POST' }),
+  rejectDocument: (id: string, type: DocumentType, reason: string) => {
+    const reasonCode = DOC_REJECT_CODES[reason] ?? 'other';
+    return adminRequest<AdminRiderDoc>(`${rider(id)}/documents/${docKeyOf(type)}/reject`, {
+      method: 'POST',
+      body: { reasonCode, ...(reasonCode === 'other' && reason !== 'Other' && { note: reason }) },
+    });
+  },
+};
 
-export interface ActivateRiderResponse {
-  success: boolean;
-  message?: string;
-  error?: string;
-  updatedFields?: { activation_status?: string };
-}
+export const ridersQuery = (status?: ActivationStatus, q?: string) =>
+  queryOptions({
+    queryKey: ridersKeys.list(status, q),
+    queryFn: ({ signal }) => ridersApi.list(status, signal, q),
+    refetchInterval: 15_000,
+  });
 
-export function activateRider(phone: string, pin: string): Promise<ActivateRiderResponse> {
-  return post<ActivateRiderResponse>(API_ACTIVATE_RIDER_URL, { phone, pin });
-}
+export const riderQuery = (id: string) =>
+  queryOptions({ queryKey: ridersKeys.detail(id), queryFn: ({ signal }) => ridersApi.get(id, signal) });
 
-export interface UpdateUserResponse {
-  message: string;
-  updatedFields?: Record<string, unknown>;
-}
+export const riderFeedbackQuery = (id: string) =>
+  queryOptions({ queryKey: ridersKeys.feedback(id), queryFn: ({ signal }) => ridersApi.feedback(id, signal) });
 
-export function updateUser(
-  phone: string,
-  userId: string | null,
-  patch: Record<string, unknown>,
-): Promise<UpdateUserResponse> {
-  return post<UpdateUserResponse>(API_UPDATE_USER_URL, { phone, userId, profile: patch });
-}
+export const riderDocumentsQuery = (id: string) =>
+  queryOptions({ queryKey: ridersKeys.documents(id), queryFn: ({ signal }) => ridersApi.documents(id, signal) });
