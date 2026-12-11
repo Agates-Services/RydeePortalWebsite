@@ -228,6 +228,46 @@ describe('mock /admin riders', () => {
     );
   });
 
+  it('adds a named additional document that does not count toward approval, and removes it', async () => {
+    const { server, call, staff, auditLog } = setup();
+    const token = await staff();
+    const rider = (await call<{ data: R[] }>('GET', '/admin/riders?status=pending&limit=1', { token })).data.data[0]!;
+    const docs = `/admin/riders/${rider.id}/documents`;
+    const before = (await call<One<Doc[]>>('GET', docs, { token })).data.data;
+
+    type Slot = { url: string; headers: Record<string, string>; key: string };
+    const slot = (
+      await call<One<Slot>>('POST', `${docs}/extra/upload-url`, {
+        token,
+        body: { contentType: 'image/png', sizeBytes: 3 },
+      })
+    ).data.data;
+    await server(new URL(`http://x${slot.url}`), {
+      method: 'PUT',
+      headers: slot.headers,
+      body: new Blob(['png'], { type: 'image/png' }),
+    });
+    const added = (
+      await call<One<Doc & { name: string }>>('POST', `${docs}/extra/confirm`, {
+        token,
+        body: { key: slot.key, name: 'Police certificate' },
+      })
+    ).data.data;
+    expect(added).toMatchObject({ name: 'Police certificate', status: 'pending' });
+    expect(added.doc).toMatch(/^extra-/);
+    expect((await call<One<Doc>>('POST', `${docs}/${added.doc}/approve`, { token })).data.data.status).toBe('verified');
+
+    const after = (await call<One<Doc[]>>('GET', docs, { token })).data.data;
+    expect(after).toHaveLength(before.length + 1);
+    const summary = (await call<One<R & { docsVerified: number }>>('GET', `/admin/riders/${rider.id}`, { token })).data
+      .data;
+    expect(summary.docsVerified).toBe(before.filter((d) => d.status === 'verified').length);
+
+    expect((await call('DELETE', `${docs}/${added.doc}`, { token })).status).toBe(200);
+    expect((await call<One<Doc[]>>('GET', docs, { token })).data.data).toHaveLength(before.length);
+    expect((await auditLog(token)).map((a) => a.action)).toContain('rider.doc.delete');
+  });
+
   it('approves a pending rider only once every document is verified, with a strong PIN', async () => {
     const { call, staff } = setup();
     const token = await staff();

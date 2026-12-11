@@ -108,13 +108,17 @@ export interface AdminDocUpload {
   maxBytes: number;
 }
 
+export type AdminExtraDocKey = `extra-${string}`;
+
 export interface AdminRiderDoc {
-  doc: AdminDocKey;
+  doc: AdminDocKey | AdminExtraDocKey;
+  name?: string | null;
   status: 'pending' | 'verified' | 'rejected' | 'missing';
   url: string | null;
   reason: string | null;
   reviewedBy: string | null;
   reviewedAt: string | null;
+  contentType?: string | null;
 }
 
 export interface AdminRider extends AdminRiderSummary {

@@ -552,6 +552,10 @@ export const ur: Record<string, string> = {
   'If nobody accepts, the request expires after {s} seconds and the customer is told.':
     'اگر کوئی قبول نہ کرے تو {s} سیکنڈ بعد درخواست ختم ہو جاتی ہے اور کسٹمر کو بتا دیا جاتا ہے۔',
   'Document uploaded': 'دستاویز اپ لوڈ ہو گئی',
+  'Document removed': 'دستاویز ہٹا دی گئی',
+  'Additional documents': 'اضافی دستاویزات',
+  'Add document': 'دستاویز شامل کریں',
+  'Document name': 'دستاویز کا نام',
   'File is larger than 4 MB': 'فائل 4 MB سے بڑی ہے',
   'Upload document': 'دستاویز اپ لوڈ کریں',
   Download: 'ڈاؤن لوڈ',

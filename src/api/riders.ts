@@ -29,6 +29,8 @@ export interface PatchRiderBody {
 
 export const DOC_FILE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
 export const DOC_MAX_BYTES = 10 * 1024 * 1024;
+export const EXTRA_DOC = 'extra';
+export const docPathKey = (type: DocumentType) => docKeyOf(type) ?? type;
 
 export const BLOCK_CODES: Record<string, string> = {
   'Repeated cancellations': 'repeated_cancellations',
@@ -105,27 +107,33 @@ export const ridersApi = {
     (await adminListAll<AdminReview>(`${rider(id)}/reviews`, {}, signal, 200)).map(toFeedback),
   documents: async (id: string, signal?: AbortSignal) =>
     toRiderDocs(await adminRequest<AdminRiderDoc[]>(`${rider(id)}/documents`, { signal })),
-  approveDocument: (id: string, type: DocumentType) =>
-    adminRequest<AdminRiderDoc>(`${rider(id)}/documents/${docKeyOf(type)}/approve`, { method: 'POST' }),
-  rejectDocument: (id: string, type: DocumentType, reason: string) => {
+  approveDocument: (id: string, doc: string) =>
+    adminRequest<AdminRiderDoc>(`${rider(id)}/documents/${doc}/approve`, { method: 'POST' }),
+  rejectDocument: (id: string, doc: string, reason: string) => {
     const reasonCode = DOC_REJECT_CODES[reason] ?? 'other';
-    return adminRequest<AdminRiderDoc>(`${rider(id)}/documents/${docKeyOf(type)}/reject`, {
+    return adminRequest<AdminRiderDoc>(`${rider(id)}/documents/${doc}/reject`, {
       method: 'POST',
       body: { reasonCode, ...(reasonCode === 'other' && reason !== 'Other' && { note: reason }) },
     });
   },
   // Riders cannot upload yet, so staff upload for them; the staff check counts as the review.
-  uploadDocument: async (id: string, type: DocumentType, file: File) => {
-    const doc = `${rider(id)}/documents/${docKeyOf(type)}`;
-    const slot = await adminRequest<AdminDocUpload>(`${doc}/upload-url`, {
+  // `doc` is a required doc key, or EXTRA_DOC to add an additional document under `name`.
+  uploadDocument: async (id: string, doc: string, file: File, name?: string) => {
+    const base = `${rider(id)}/documents`;
+    const slot = await adminRequest<AdminDocUpload>(`${base}/${doc}/upload-url`, {
       method: 'POST',
       body: { contentType: file.type, sizeBytes: file.size },
     });
     const put = await fetch(slot.url, { method: slot.method, headers: slot.headers, body: file });
     if (!put.ok) throw new ApiError(put.status, 'UPLOAD_FAILED', 'Upload failed. Try again.');
-    await adminRequest<AdminRiderDoc>(`${doc}/confirm`, { method: 'POST', body: { key: slot.key } });
-    return adminRequest<AdminRiderDoc>(`${doc}/approve`, { method: 'POST' });
+    const saved = await adminRequest<AdminRiderDoc>(`${base}/${doc}/confirm`, {
+      method: 'POST',
+      body: { key: slot.key, ...(name && { name }) },
+    });
+    return adminRequest<AdminRiderDoc>(`${base}/${saved.doc}/approve`, { method: 'POST' });
   },
+  deleteDocument: (id: string, doc: string) =>
+    adminRequest<AdminRiderDoc>(`${rider(id)}/documents/${doc}`, { method: 'DELETE' }),
 };
 
 export const ridersQuery = (status?: ActivationStatus, q?: string) =>

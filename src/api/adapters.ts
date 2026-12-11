@@ -221,11 +221,11 @@ export const toRiderDocs = (docs: AdminRiderDoc[]): RiderDocument[] =>
     .filter((d) => d.status !== 'missing')
     .map((d) => ({
       docId: d.doc,
-      type: DOC_TYPE[d.doc],
-      name: null,
+      type: DOC_TYPE[d.doc as AdminDocKey] ?? 'other',
+      name: d.name ?? null,
       status: d.status === 'verified' ? 'approved' : d.status === 'rejected' ? 'rejected' : 'pending',
       reason: docReason(d.reason),
-      contentType: '',
+      contentType: d.contentType ?? '',
       sizeBytes: 0,
       uploadedAt: '',
       uploadedBy: '',

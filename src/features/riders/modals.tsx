@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
 import { ridersApi, ridersKeys } from '@/api/riders';
-import type { DocumentType, Gender, PublicRider } from '@/api/types';
+import type { Gender, PublicRider } from '@/api/types';
 import { paths } from '@/app/paths';
 import { Modal } from '@/components/Overlay';
 import { toast } from '@/components/toast-store';
@@ -229,20 +229,12 @@ export function BlockRiderModal({ rider, onClose }: { rider: PublicRider; onClos
 
 const DOC_REASONS = ['Photo is blurry', 'Document has expired', 'Name does not match'];
 
-export function DocRejectModal({
-  riderId,
-  type,
-  onClose,
-}: {
-  riderId: string;
-  type: DocumentType;
-  onClose: () => void;
-}) {
+export function DocRejectModal({ riderId, doc, onClose }: { riderId: string; doc: string; onClose: () => void }) {
   const t = useT();
   const qc = useQueryClient();
   const [why, setWhy] = useState(DOC_REASONS[0]!);
   const reject = useMutation({
-    mutationFn: () => ridersApi.rejectDocument(riderId, type, why),
+    mutationFn: () => ridersApi.rejectDocument(riderId, doc, why),
     onSuccess: () => {
       toast(t('Document rejected. Upload a new copy.'), 'send');
       onClose();

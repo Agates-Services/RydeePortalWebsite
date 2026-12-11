@@ -156,12 +156,23 @@ describe('admin rider adapter', () => {
       { doc: 'cnic', status: 'verified', url: 'u1', reason: null, reviewedBy: null, reviewedAt: null },
       { doc: 'utility', status: 'missing', url: null, reason: null, reviewedBy: null, reviewedAt: null },
       { doc: 'photo', status: 'rejected', url: 'u2', reason: 'blurry: glare', reviewedBy: null, reviewedAt: null },
+      {
+        doc: 'extra-1',
+        name: 'Police certificate',
+        status: 'verified',
+        url: 'u3',
+        reason: null,
+        reviewedBy: null,
+        reviewedAt: null,
+      },
     ]);
     expect(docs[1]!.reason).toBe('Photo is blurry: glare');
     expect(docs.map((d) => [d.type, d.status, d.downloadUrl])).toEqual([
       ['cnic_front', 'approved', 'u1'],
       ['profile_photo', 'rejected', 'u2'],
+      ['other', 'approved', 'u3'],
     ]);
+    expect(docs[2]).toMatchObject({ docId: 'extra-1', name: 'Police certificate' });
     expect(docKeyOf('bike_registration')).toBe('vehicle');
   });
 

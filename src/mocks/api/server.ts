@@ -503,8 +503,9 @@ const DOC_MAX_BYTES = 10 * 1024 * 1024;
 // Stand-in for the S3 staging bucket: upload-url hands out /admin/mock-uploads/<id>, the browser PUTs there.
 const staged = new WeakMap<MockDb, Map<string, Blob>>();
 const stagedOf = (db: MockDb) => staged.get(db) ?? staged.set(db, new Map()).get(db)!;
+const isExtra = (doc: string) => doc === 'extra' || doc.startsWith('extra-');
 const docTypeOf = (doc: string) => {
-  const type = ADMIN_DOCS.find(([k]) => k === doc)?.[1];
+  const type = isExtra(doc) ? 'other' : ADMIN_DOCS.find(([k]) => k === doc)?.[1];
   if (!type) throw new HttpError(400, 'VALIDATION_ERROR', 'Unknown document');
   return type;
 };
@@ -514,18 +515,39 @@ const docUrl = (d: MockDoc, name: string) =>
     `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400"><rect width="640" height="400" rx="24" fill="#e6f6f4"/><text x="320" y="200" font-family="sans-serif" font-size="26" fill="#00756d" text-anchor="middle">${d.type.replace(/_/g, ' ')} · ${name}</text></svg>`,
   )}`;
 
-function adminRiderDocs(ctx: Ctx, r: MockRider) {
-  return ADMIN_DOCS.map(([doc, type]) => {
-    const d = ctx.db.docs.find((x) => x.riderId === r.userId && x.type === type);
-    return {
+const blobUrls = new WeakMap<Blob, string>();
+const blobUrl = (b: Blob) => blobUrls.get(b) ?? blobUrls.set(b, URL.createObjectURL(b)).get(b)!;
+
+const adminDoc = (doc: string, d: MockDoc | undefined, r: MockRider) => ({
+  doc,
+  ...(isExtra(doc) && { name: d?.name ?? null }),
+  status: d ? ADMIN_DOC_STATUS[d.status] : 'missing',
+  url: d ? (d.blob && typeof URL.createObjectURL === 'function' ? blobUrl(d.blob) : docUrl(d, r.name)) : null,
+  contentType: d?.contentType ?? null,
+  reason: d?.reason ?? null,
+  reviewedBy: null,
+  reviewedAt: null,
+});
+
+const requiredRiderDocs = (ctx: Ctx, r: MockRider) =>
+  ADMIN_DOCS.map(([doc, type]) =>
+    adminDoc(
       doc,
-      status: d ? ADMIN_DOC_STATUS[d.status] : 'missing',
-      url: d ? docUrl(d, r.name) : null,
-      reason: d?.reason ?? null,
-      reviewedBy: null,
-      reviewedAt: null,
-    };
-  });
+      ctx.db.docs.find((x) => x.riderId === r.userId && x.type === type),
+      r,
+    ),
+  );
+
+function adminRiderDocs(ctx: Ctx, r: MockRider) {
+  const extras = ctx.db.docs.filter((x) => x.riderId === r.userId && x.type === 'other');
+  return [...requiredRiderDocs(ctx, r), ...extras.map((d) => adminDoc(`extra-${d.docId}`, d, r))];
+}
+
+function riderDoc(ctx: Ctx, r: MockRider, doc: string) {
+  const type = docTypeOf(doc);
+  return ctx.db.docs.find(
+    (x) => x.riderId === r.userId && (isExtra(doc) ? `extra-${x.docId}` === doc : x.type === type),
+  );
 }
 
 function adminRiderSummary(ctx: Ctx, r: MockRider) {
@@ -546,7 +568,7 @@ function adminRiderSummary(ctx: Ctx, r: MockRider) {
     rides: done.length,
     acceptPct: null,
     plate: r.plate || null,
-    docsVerified: adminRiderDocs(ctx, r).filter((d) => d.status === 'verified').length,
+    docsVerified: requiredRiderDocs(ctx, r).filter((d) => d.status === 'verified').length,
     appliedAt: r.joinedAt,
   };
 }
@@ -632,8 +654,7 @@ function adminSetPin(ctx: Ctx, id: string) {
 }
 
 function pendingDoc(ctx: Ctx, r: MockRider, doc: string) {
-  const type = docTypeOf(doc);
-  const d = ctx.db.docs.find((x) => x.riderId === r.userId && x.type === type);
+  const d = riderDoc(ctx, r, doc);
   if (d?.status !== 'pending') throw new HttpError(409, 'INVALID_STATE', 'Document is not pending');
   return d;
 }
@@ -788,7 +809,8 @@ const adminRiderRoutes: [string, string, Handler][] = [
       inArea(ctx, 'riders');
       const r = riderById(ctx, id);
       const type = docTypeOf(doc);
-      const key = String(body<{ key?: string }>(ctx).key ?? '');
+      const { key: rawKey, name } = body<{ key?: string; name?: string }>(ctx);
+      const key = String(rawKey ?? '');
       const prefix = `staging/${id}/${doc}/`;
       const upload = key.slice(prefix.length);
       if (!key.startsWith(prefix)) throw new HttpError(400, 'VALIDATION_ERROR', 'Invalid upload key');
@@ -804,10 +826,33 @@ const adminRiderRoutes: [string, string, Handler][] = [
         uploadedBy: 'staff',
         blob,
       };
-      const d = ctx.db.docs.find((x) => x.riderId === r.userId && x.type === type);
+      const d = doc === 'extra' ? undefined : riderDoc(ctx, r, doc);
       if (d) Object.assign(d, file);
-      else ctx.db.docs.push({ riderId: r.userId, docId: upload, type, name: null, ...file });
-      return adminRiderDocs(ctx, r).find((x) => x.doc === doc);
+      else {
+        const label =
+          doc === 'extra'
+            ? String(name ?? '')
+                .trim()
+                .slice(0, 80) || null
+            : null;
+        ctx.db.docs.push({ riderId: r.userId, docId: upload, type, name: label, ...file });
+      }
+      const saved = doc === 'extra' ? `extra-${upload}` : doc;
+      return adminRiderDocs(ctx, r).find((x) => x.doc === saved);
+    },
+  ],
+  [
+    'DELETE',
+    '/admin/riders/:id/documents/:doc',
+    (ctx, [id = '', doc = '']) => {
+      inArea(ctx, 'riders');
+      const r = riderById(ctx, id);
+      const d = riderDoc(ctx, r, doc);
+      if (!d) throw new HttpError(409, 'INVALID_STATE', 'Document is already missing');
+      if (!isExtra(doc) && r.activationStatus === 'active')
+        throw new HttpError(409, 'INVALID_STATE', 'A required document cannot be removed from an active rider');
+      ctx.db.docs.splice(ctx.db.docs.indexOf(d), 1);
+      return adminRiderDocs(ctx, r).find((x) => x.doc === doc) ?? adminDoc(doc, undefined, r);
     },
   ],
   [
@@ -817,7 +862,7 @@ const adminRiderRoutes: [string, string, Handler][] = [
       inArea(ctx, 'riders');
       const r = riderById(ctx, id);
       if (r.activationStatus !== 'pending') throw new HttpError(409, 'INVALID_STATE', 'Rider is not pending');
-      const notVerified = adminRiderDocs(ctx, r).filter((d) => d.status !== 'verified');
+      const notVerified = requiredRiderDocs(ctx, r).filter((d) => d.status !== 'verified');
       if (notVerified.length) throw new HttpError(409, 'DOCS_NOT_VERIFIED', 'All required documents must be verified');
       adminSetPin(ctx, id);
       r.activationStatus = 'active';

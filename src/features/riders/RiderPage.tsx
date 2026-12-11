@@ -4,6 +4,8 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import {
   DOC_FILE_TYPES,
   DOC_MAX_BYTES,
+  EXTRA_DOC,
+  docPathKey,
   riderDocumentsQuery,
   riderFeedbackQuery,
   riderQuery,
@@ -11,7 +13,7 @@ import {
   ridersKeys,
 } from '@/api/riders';
 import { ridesQuery } from '@/api/rides';
-import type { DocumentType, PublicRider, Ride } from '@/api/types';
+import type { PublicRider, Ride } from '@/api/types';
 import { PageLoading, QueryError } from '@/app/Fallbacks';
 import { paths } from '@/app/paths';
 import { Avatar } from '@/components/Avatar';
@@ -27,6 +29,7 @@ import { useLang, useT } from '@/i18n';
 import { ago, fdate, fday, nf, pkr, place, toMs } from '@/lib/format';
 import { ApproveRiderModal, BlockRiderModal, DocRejectModal, MessageRiderModal, ResetPinModal } from './modals';
 import { RiderProfile } from './RiderProfile';
+import { AddDocCard, DocCard } from './DocCard';
 import { DOC_LABEL, REQUIRED_DOCS, errMsg } from './shared';
 
 type Tab = 'overview' | 'profile' | 'rides' | 'docs' | 'reviews';
@@ -36,21 +39,28 @@ function Documents({ rider }: { rider: PublicRider }) {
   const t = useT();
   const qc = useQueryClient();
   const q = useQuery(riderDocumentsQuery(rider.userId));
-  const [rejecting, setRejecting] = useState<DocumentType | null>(null);
+  const [rejecting, setRejecting] = useState<string | null>(null);
+  const settle = { onSettled: () => qc.invalidateQueries({ queryKey: ridersKeys.all }) };
   const review = useMutation({
-    mutationFn: (type: DocumentType) => ridersApi.approveDocument(rider.userId, type),
+    mutationFn: (doc: string) => ridersApi.approveDocument(rider.userId, doc),
     onSuccess: () => toast(t('Document approved')),
     onError: (e) => toast(errMsg(e), 'alert'),
-    onSettled: () => qc.invalidateQueries({ queryKey: ridersKeys.all }),
+    ...settle,
   });
   const upload = useMutation({
-    mutationFn: ({ type, file }: { type: DocumentType; file: File }) =>
-      ridersApi.uploadDocument(rider.userId, type, file),
+    mutationFn: ({ doc, file, name }: { doc: string; file: File; name?: string }) =>
+      ridersApi.uploadDocument(rider.userId, doc, file, name),
     onSuccess: () => toast(t('Document uploaded')),
     onError: (e) => toast(errMsg(e), 'alert'),
-    onSettled: () => qc.invalidateQueries({ queryKey: ridersKeys.all }),
+    ...settle,
   });
-  const pickFile = (type: DocumentType, input: HTMLInputElement) => {
+  const remove = useMutation({
+    mutationFn: (doc: string) => ridersApi.deleteDocument(rider.userId, doc),
+    onSuccess: () => toast(t('Document removed')),
+    onError: (e) => toast(errMsg(e), 'alert'),
+    ...settle,
+  });
+  const pickFile = (doc: string, input: HTMLInputElement, name?: string) => {
     const file = input.files?.[0];
     input.value = '';
     if (!file) return;
@@ -58,83 +68,55 @@ function Documents({ rider }: { rider: PublicRider }) {
       toast(t('Use a JPEG, PNG, WebP or PDF file up to 10 MB.'), 'alert');
       return;
     }
-    upload.mutate({ type, file });
+    upload.mutate({ doc, file, name: name || file.name.replace(/\.[^.]+$/, '').slice(0, 80) });
   };
 
   if (q.isPending) return <PageLoading />;
   if (q.isError) return <QueryError error={q.error} onRetry={() => void q.refetch()} />;
 
+  const busy = upload.isPending || review.isPending || remove.isPending;
+  const uploadingTo = upload.isPending ? upload.variables.doc : null;
+  const extras = q.data.filter((d) => !REQUIRED_DOCS.includes(d.type));
   return (
     <>
       <div className="docs">
         {REQUIRED_DOCS.map((type) => {
-          const doc = q.data.find((d) => d.type === type);
-          const uploading = upload.isPending && upload.variables.type === type;
-          const replace = doc && doc.status !== 'rejected';
+          const key = docPathKey(type);
           return (
-            <div className="doc" key={type}>
-              <div className="img">
-                <Icon name="fileCheck" />
-              </div>
-              <b>{t(DOC_LABEL[type])}</b>
-              {doc?.status === 'rejected' && doc.reason && <div className="small muted">{doc.reason}</div>}
-              <div className="between" style={{ marginTop: 6 }}>
-                <StatusBadge status={doc?.status ?? 'missing'} />
-                <span className="row" style={{ gap: 4 }}>
-                  <label
-                    className={`btn btn-sm btn-soft${upload.isPending ? ' disabled' : ''}`}
-                    aria-label={t(uploading ? 'Uploading…' : replace ? 'Replace' : 'Upload')}
-                    title={t(replace ? 'Replace' : 'Upload')}
-                  >
-                    <Icon name={replace ? 'refresh' : 'plus'} />
-                    {!replace && <span>{t(uploading ? 'Uploading…' : 'Upload')}</span>}
-                    <input
-                      type="file"
-                      hidden
-                      accept={DOC_FILE_TYPES.join(',')}
-                      disabled={upload.isPending}
-                      onChange={(e) => pickFile(type, e.currentTarget)}
-                    />
-                  </label>
-                  {doc?.status === 'pending' && (
-                    <>
-                      <button
-                        type="button"
-                        className="btn btn-sm btn-soft"
-                        aria-label={t('Approve')}
-                        disabled={review.isPending}
-                        onClick={() => review.mutate(type)}
-                      >
-                        <Icon name="check" />
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-sm btn-ghost-danger"
-                        aria-label={t('Reject')}
-                        onClick={() => setRejecting(type)}
-                      >
-                        <Icon name="close" />
-                      </button>
-                    </>
-                  )}
-                  {doc?.downloadUrl && (
-                    <a
-                      className="btn btn-sm btn-soft"
-                      aria-label={t('Open')}
-                      href={doc.downloadUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      <Icon name="eye" />
-                    </a>
-                  )}
-                </span>
-              </div>
-            </div>
+            <DocCard
+              key={type}
+              label={t(DOC_LABEL[type])}
+              doc={q.data.find((d) => d.type === type)}
+              uploading={uploadingTo === key}
+              busy={busy}
+              onPick={(input) => pickFile(key, input)}
+              onApprove={() => review.mutate(key)}
+              onReject={() => setRejecting(key)}
+            />
           );
         })}
       </div>
-      {rejecting && <DocRejectModal riderId={rider.userId} type={rejecting} onClose={() => setRejecting(null)} />}
+      <h3 className="docs-title">{t('Additional documents')}</h3>
+      <div className="docs">
+        {extras.map((d) => (
+          <DocCard
+            key={d.docId}
+            label={d.name || t(DOC_LABEL[d.type])}
+            doc={d}
+            uploading={false}
+            busy={busy}
+            onApprove={() => review.mutate(d.docId)}
+            onReject={() => setRejecting(d.docId)}
+            onRemove={() => remove.mutate(d.docId)}
+          />
+        ))}
+        <AddDocCard
+          uploading={uploadingTo === EXTRA_DOC}
+          busy={busy}
+          onPick={(input, name) => pickFile(EXTRA_DOC, input, name)}
+        />
+      </div>
+      {rejecting && <DocRejectModal riderId={rider.userId} doc={rejecting} onClose={() => setRejecting(null)} />}
     </>
   );
 }

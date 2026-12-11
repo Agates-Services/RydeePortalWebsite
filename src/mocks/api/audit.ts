@@ -80,6 +80,11 @@ const RULES: Record<string, Rule> = {
     type: 'rider',
     details: (_, o) => ({ doc: String(o.doc ?? '') }),
   },
+  'DELETE /admin/riders/:id/documents/:doc': {
+    action: () => 'rider.doc.delete',
+    type: 'rider',
+    details: (_, o) => ({ doc: String(o.doc ?? '') }),
+  },
   'POST /admin/riders/:id/documents/:doc/reject': {
     action: () => 'rider.doc.reject',
     type: 'rider',
