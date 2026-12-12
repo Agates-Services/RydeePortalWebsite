@@ -238,18 +238,15 @@ export function LivePage() {
           <div>{t('Showing part of the map. More riders appear on the next update.')}</div>
         </div>
       )}
-      <div
-        className="grid"
-        style={{ gridTemplateColumns: 'minmax(280px,400px) minmax(0,1fr)', alignItems: 'start' }}
-        id="liveGrid"
-      >
+      <div className="grid" style={{ gridTemplateColumns: 'minmax(0,1fr) 360px', alignItems: 'start' }} id="liveGrid">
         <div>
           <MapView
             markers={markers}
             routes={routes}
             legend={legend}
             glideMs={LIVE_POLL_MS}
-            style={{ maxHeight: 'calc(100vh - 220px)' }}
+            className="wide"
+            style={{ height: 'calc(100vh - 220px)', minHeight: 420 }}
           />
         </div>
         <div>

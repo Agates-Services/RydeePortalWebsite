@@ -138,7 +138,7 @@ export function RidePage() {
       />
       <div
         className="grid"
-        style={{ gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr) 300px', alignItems: 'start' }}
+        style={{ gridTemplateColumns: 'minmax(0,1.6fr) minmax(0,1fr) 300px', alignItems: 'start' }}
         id="rideGrid"
       >
         <div className="stack">
@@ -155,7 +155,8 @@ export function RidePage() {
                 <MapView
                   markers={markers}
                   routes={[{ id: 'route', from: r.pickup, to: r.dropoff }]}
-                  style={{ maxHeight: 380 }}
+                  className="wide"
+                  style={{ height: 420 }}
                 />
               </div>
             </div>
