@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router';
-import { liveMapQuery } from '@/api/live';
+import { LIVE_POLL_MS, liveMapQuery } from '@/api/live';
 import type { DispatchRequest, LiveRider, Ride } from '@/api/types';
 import { PageLoading, QueryError } from '@/app/Fallbacks';
 import { paths } from '@/app/paths';
@@ -244,7 +244,13 @@ export function LivePage() {
         id="liveGrid"
       >
         <div>
-          <MapView markers={markers} routes={routes} legend={legend} style={{ maxHeight: 'calc(100vh - 220px)' }} />
+          <MapView
+            markers={markers}
+            routes={routes}
+            legend={legend}
+            glideMs={LIVE_POLL_MS}
+            style={{ maxHeight: 'calc(100vh - 220px)' }}
+          />
         </div>
         <div>
           {side ?? (

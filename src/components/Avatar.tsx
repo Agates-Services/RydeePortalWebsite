@@ -1,16 +1,19 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { colorFor } from '@/lib/color';
 import { initials } from '@/lib/format';
 
 interface Person {
   name: string;
   color?: string;
+  photoUrl?: string | null;
 }
 
 export function Avatar({ person, size, online }: { person: Person; size?: 'sm' | 'lg'; online?: boolean }) {
+  const [failed, setFailed] = useState<string | null>(null);
+  const url = person.photoUrl && person.photoUrl !== failed ? person.photoUrl : null;
   return (
     <span className={`avatar ${size ?? ''}`} style={{ background: person.color ?? colorFor(person.name) }}>
-      {initials(person.name || '?')}
+      {url ? <img src={url} alt="" loading="lazy" onError={() => setFailed(url)} /> : initials(person.name || '?')}
       {online && <i className="on" />}
     </span>
   );

@@ -161,6 +161,7 @@ const BLOCK_REASON: Record<string, string> = {
 
 export function toRider(r: AdminRiderSummary & Partial<AdminRider>): PublicRider {
   const block = r.block ? (BLOCK_REASON[r.block.reasonCode] ?? r.block.reasonCode) : null;
+  const photo = r.documents?.find((d) => d.doc === 'photo');
   return {
     userId: r.id,
     role: 'rider',
@@ -174,6 +175,7 @@ export function toRider(r: AdminRiderSummary & Partial<AdminRider>): PublicRider
     license: r.licenseNo ?? undefined,
     vehicle: r.bike?.model ?? undefined,
     plate: r.bike?.plate ?? r.plate ?? undefined,
+    photoUrl: r.photoUrl || (photo?.status !== 'rejected' && photo?.url) || undefined,
     activationStatus: r.status,
     joinedAt: r.joinedAt ?? r.appliedAt ?? '',
     lastLocation: null,

@@ -33,6 +33,7 @@ interface MapViewProps {
   popup?: { at: LatLng; content: ReactNode; onClose: () => void } | null;
   fallbackCenter?: LatLng;
   controls?: boolean;
+  glideMs?: number;
 }
 
 // Lahore — where the seeded riders operate.
@@ -40,8 +41,8 @@ const DEFAULT_CENTER: LatLng = { lat: 31.5204, lng: 74.3587 };
 const MIN_Z = 3;
 const MAX_Z = 18;
 
-const tileUrl = (dark: boolean, z: number, x: number, y: number) =>
-  `https://basemaps.cartocdn.com/${dark ? 'dark_all' : 'light_all'}/${z}/${x}/${y}.png`;
+// OpenStreetMap's own tiles need no key; they have no dark style, so dark mode recolours them in CSS.
+const tileUrl = (z: number, x: number, y: number) => `https://tile.openstreetmap.org/${z}/${x}/${y}.png`;
 
 export function MapView({
   markers,
@@ -52,6 +53,7 @@ export function MapView({
   popup,
   fallbackCenter = DEFAULT_CENTER,
   controls = true,
+  glideMs = 0,
 }: MapViewProps) {
   const t = useT();
   const dark = usePrefs((s) => s.theme === 'dark');
@@ -98,6 +100,13 @@ export function MapView({
     const q = project(p, z);
     return { x: q.x - origin.x, y: q.y - origin.y };
   };
+  // Markers sit in a layer pinned to a fixed point, so panning moves only the layer and a
+  // marker's own left/top changes only when its position does; that change is what glides.
+  const anchor = project(fallbackCenter, z);
+  const toLayer = (p: LatLng) => {
+    const q = project(p, z);
+    return { left: q.x - anchor.x, top: q.y - anchor.y };
+  };
 
   const tiles: { key: string; src: string; left: number; top: number }[] = [];
   if (size.w) {
@@ -108,7 +117,7 @@ export function MapView({
         const wx = ((tx % n) + n) % n;
         tiles.push({
           key: `${z}/${tx}/${ty}`,
-          src: tileUrl(dark, z, wx, ty),
+          src: tileUrl(z, wx, ty),
           left: tx * TILE - origin.x,
           top: ty * TILE - origin.y,
         });
@@ -145,7 +154,7 @@ export function MapView({
       onPointerUp={endDrag}
       onPointerCancel={endDrag}
     >
-      <div style={{ position: 'absolute', inset: 0, zIndex: 0 }} aria-hidden="true">
+      <div className={`map-tiles${dark ? ' dark' : ''}`} aria-hidden="true">
         {tiles.map((tile) => (
           <img
             key={tile.key}
@@ -187,29 +196,37 @@ export function MapView({
           );
         })}
       </svg>
-      {markers.map((m) => {
-        const p = toPx(m);
-        const pos = { left: p.x, top: p.y };
-        if (m.kind === 'pickup' || m.kind === 'drop')
+      <div
+        key={z}
+        className="mk-layer"
+        style={{
+          transform: `translate(${anchor.x - origin.x}px, ${anchor.y - origin.y}px)`,
+          ['--glide' as string]: `${glideMs}ms`,
+        }}
+      >
+        {markers.map((m) => {
+          const pos = toLayer(m);
+          if (m.kind === 'pickup' || m.kind === 'drop')
+            return (
+              <div key={m.id} className="mk" style={pos} title={m.title}>
+                <div className={`pinD ${m.kind === 'drop' ? 'd' : ''}`} />
+              </div>
+            );
           return (
-            <div key={m.id} className="mk" style={pos} title={m.title}>
-              <div className={`pinD ${m.kind === 'drop' ? 'd' : ''}`} />
+            <div key={m.id} className="mk" style={{ ...pos, zIndex: m.selected ? 9 : undefined }}>
+              <button
+                type="button"
+                className={`dotmk ${m.kind === 'idle' ? '' : m.kind} ${m.selected ? 'sel' : ''}`}
+                title={m.title}
+                aria-label={m.title}
+                onClick={m.onClick}
+              >
+                <Icon name={m.icon ?? 'bike'} />
+              </button>
             </div>
           );
-        return (
-          <div key={m.id} className="mk" style={{ ...pos, zIndex: m.selected ? 9 : undefined }}>
-            <button
-              type="button"
-              className={`dotmk ${m.kind === 'idle' ? '' : m.kind} ${m.selected ? 'sel' : ''}`}
-              title={m.title}
-              aria-label={m.title}
-              onClick={m.onClick}
-            >
-              <Icon name={m.icon ?? 'bike'} />
-            </button>
-          </div>
-        );
-      })}
+        })}
+      </div>
       {legend}
       {popup && (
         <div className="map-pop" style={toPx(popup.at)}>
@@ -273,10 +290,6 @@ export function MapView({
         <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">
           OpenStreetMap
         </a>{' '}
-        · ©{' '}
-        <a href="https://carto.com/attributions" target="_blank" rel="noreferrer">
-          CARTO
-        </a>
       </div>
     </div>
   );

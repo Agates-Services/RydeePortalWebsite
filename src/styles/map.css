@@ -19,10 +19,33 @@
   width: 100%;
   height: 100%;
 }
+.map-tiles {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+}
+.map-tiles.dark {
+  filter: invert(1) hue-rotate(180deg) brightness(0.9) contrast(0.9);
+}
+.mk-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+}
 .mk {
   position: absolute;
   transform: translate(-50%, -50%);
   z-index: 3;
+  pointer-events: auto;
+  transition:
+    left var(--glide, 0ms) linear,
+    top var(--glide, 0ms) linear;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mk {
+    transition: none;
+  }
 }
 .dotmk {
   width: 28px;

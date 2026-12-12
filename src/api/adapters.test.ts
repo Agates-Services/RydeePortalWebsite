@@ -151,6 +151,18 @@ describe('admin rider adapter', () => {
     });
   });
 
+  it('uses the profile picture as the rider photo unless it was rejected', () => {
+    const photo = (status: 'pending' | 'verified' | 'rejected') => ({
+      ...summary,
+      documents: [{ doc: 'photo' as const, status, url: 'p.png', reason: null, reviewedBy: null, reviewedAt: null }],
+    });
+    expect(toRider(photo('pending')).photoUrl).toBe('p.png');
+    expect(toRider(photo('verified')).photoUrl).toBe('p.png');
+    expect(toRider(photo('rejected')).photoUrl).toBeUndefined();
+    expect(toRider(summary).photoUrl).toBeUndefined();
+    expect(toRider({ ...summary, photoUrl: 'be.png' }).photoUrl).toBe('be.png');
+  });
+
   it('drops missing documents and maps verified to approved', () => {
     const docs = toRiderDocs([
       { doc: 'cnic', status: 'verified', url: 'u1', reason: null, reviewedBy: null, reviewedAt: null },

@@ -95,6 +95,7 @@ export interface AdminRiderSummary {
   plate: string | null;
   docsVerified: number;
   appliedAt: string | null;
+  photoUrl?: string | null;
 }
 
 export type AdminDocKey = 'cnic' | 'license' | 'vehicle' | 'photo' | 'utility';

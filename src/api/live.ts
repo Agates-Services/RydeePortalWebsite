@@ -10,7 +10,7 @@ import type {
 import { adminRequest, request } from './client';
 import type { LiveMap } from './types';
 
-const LIVE_POLL_MS = 10_000;
+export const LIVE_POLL_MS = 10_000;
 const req = (id: string) => `/dispatch/requests/${encodeURIComponent(id)}`;
 
 export const liveKeys = {
