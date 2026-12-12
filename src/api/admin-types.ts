@@ -26,7 +26,7 @@ export interface AdminRideSummary {
   rawStatus: string | null;
   type: 'bike' | 'her';
   customer: { id: string | null; name: string | null };
-  rider: { id: string; name: string | null } | null;
+  rider: { id: string; name: string | null; photoUrl?: string | null } | null;
   pickup: AdminPlace;
   dropoff: AdminPlace;
   total: number;

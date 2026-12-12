@@ -123,7 +123,9 @@ export function toRide(r: AdminRideSummary & Partial<AdminRide>): Ride {
     completedAt: t?.completedAt ?? null,
     ...cancelOf(r),
     customer: { userId: r.customer.id ?? '', name: r.customer.name ?? '—', phone: '' },
-    rider: r.rider ? { riderId: r.rider.id, name: r.rider.name ?? '—', phone: '' } : null,
+    rider: r.rider
+      ? { riderId: r.rider.id, name: r.rider.name ?? '—', phone: '', photoUrl: r.rider.photoUrl ?? null }
+      : null,
     fare: { amount: r.total, currency: 'PKR' },
     distanceKm: km,
     etaMinutes: r.fare?.mins ?? 0,

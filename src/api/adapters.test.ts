@@ -57,6 +57,9 @@ describe('admin ride adapter', () => {
       payment: undefined,
     });
     expect(toRide({ ...summary, rideNo: null }).rideCode).toBe('ride-abc');
+    expect(toRide(summary).rider?.photoUrl).toBeNull();
+    const withPhoto = { ...summary, rider: { id: 'rider-1', name: 'Bilal', photoUrl: 'p.png' } };
+    expect(toRide(withPhoto).rider?.photoUrl).toBe('p.png');
   });
 
   it('carries money, timeline and rider cancels from the detail', () => {
